@@ -268,7 +268,7 @@ const state = {
       minimumAmount: "",
       maximumAmount: "",
     },
-    adminTab: "insights",
+    adminTab: new URLSearchParams(window.location.search).get("tab") === "design" ? "design" : "insights",
     campaignBuilderStep: 1,
     campaignSettingsStatus: {
       message: "ההגדרות נשמרות מקומית בדפדפן זה בלבד.",
