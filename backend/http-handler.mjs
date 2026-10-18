@@ -23,6 +23,8 @@ import {
 import {
   decideCampaignApplication,
   getCampaignApplications,
+  refreshApplicationOrganizationVerification,
+  saveApplicationSection46Verification,
   submitCampaignApplication,
   verifyCampaignApplication,
 } from "./services/campaign-application-store.mjs";
@@ -111,6 +113,11 @@ function matchPublicCompletedCampaignRoute(pathname) {
 function matchAdminApplicationDecisionRoute(pathname) {
   const match = pathname.match(/^\/api\/admin\/applications\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/decision$/i);
   return match ? { applicationId: match[1] } : null;
+}
+
+function matchAdminApplicationVerificationRoute(pathname) {
+  const match = pathname.match(/^\/api\/admin\/applications\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/organization-verification\/(refresh|section-46)$/i);
+  return match ? { applicationId: match[1], action: match[2] } : null;
 }
 
 async function readRequestPayload(request) {
@@ -352,6 +359,14 @@ export default async (request) => {
       adminApplicationDecision.applicationId,
       await readRequestPayload(request),
     );
+  }
+
+  const adminApplicationVerification = matchAdminApplicationVerificationRoute(pathname);
+  if (adminApplicationVerification && request.method === "POST") {
+    const payload = await readRequestPayload(request);
+    return adminApplicationVerification.action === "refresh"
+      ? refreshApplicationOrganizationVerification(request, adminApplicationVerification.applicationId)
+      : saveApplicationSection46Verification(request, adminApplicationVerification.applicationId, payload);
   }
 
   if (pathname === "/api/admin/source-config" && request.method === "GET") {

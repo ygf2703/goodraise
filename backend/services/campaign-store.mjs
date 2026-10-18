@@ -16,6 +16,7 @@ import {
   ensureMultiTenantMigration,
   getCampaign,
   getCampaignConfig,
+  getCampaignDataset,
   getOrganization,
   listCampaignSummaries,
   saveCampaign,
@@ -503,6 +504,16 @@ export async function saveAdminCampaignConfig(request, rawConfig, scope = {}) {
   const activeCampaignId = String(candidate.activeCampaignId || access.campaign.id).trim();
   const targetEntry = campaigns.find((item) => String(item?.id || "").trim() === activeCampaignId) || campaigns[0] || null;
   let snapshot = targetEntry?.config && typeof targetEntry.config === "object" ? cloneJson(targetEntry.config) : cloneJson(candidate);
+  const existingConfig = await getCampaignConfig(access.organization.id, access.campaign.id);
+  const existingMode = String(existingConfig?.basics?.fundraisingMode || "ambassadors").trim().toLowerCase() === "rewards" ? "rewards" : "ambassadors";
+  const requestedMode = String(snapshot?.basics?.fundraisingMode || "ambassadors").trim().toLowerCase() === "rewards" ? "rewards" : "ambassadors";
+  if (existingMode !== requestedMode) {
+    const dataset = await getCampaignDataset(access.organization.id, access.campaign.id);
+    const hasDonations = Array.isArray(dataset?.rows) && dataset.rows.some((row) => String(row?.status || "success").toLowerCase() === "success");
+    if (hasDonations) {
+      return jsonResponse(409, { message: "לא ניתן לשנות את סוג הקמפיין לאחר שנקלטה התרומה הראשונה." });
+    }
+  }
   const nextStatus = normalizeSnapshotScope(snapshot, {
     organizationId: access.organization.id,
     campaignId: access.campaign.id,
@@ -519,7 +530,6 @@ export async function saveAdminCampaignConfig(request, rawConfig, scope = {}) {
     }
   }
   if (access.campaign.status === "completed" && nextStatus === "completed") {
-    const existingConfig = await getCampaignConfig(access.organization.id, access.campaign.id);
     snapshot = mergeCompletedCampaignPresentation(existingConfig, snapshot);
   }
   const saved = await createOrUpdateScopedCampaign({

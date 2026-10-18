@@ -43,7 +43,7 @@ npm run import:campaign -- --file work/source.csv --organization example-org --c
 
 The import updates the ledger and its dashboard snapshot; duplicate event IDs are not added again. Browser CSV uploads remain local analysis inputs. See [development](docs/development.md) for the distinction and deployment configuration.
 
-After migrations 004 and 005, create persisted public snapshots for campaigns that were already completed before this feature was deployed. Migration 006 adds campaign applications, review state, hashed email-verification tokens, and application events:
+After migrations 004 and 005, create persisted public snapshots for campaigns that were already completed before this feature was deployed. Migration 006 adds campaign applications, review state, hashed email-verification tokens, and application events. Migration 007 adds the persisted nonprofit verification record used for Ministry of Justice checks and the reviewed Section 46 result:
 
 ```sh
 npm run backfill:completed-campaigns

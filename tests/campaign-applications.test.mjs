@@ -11,6 +11,7 @@ test("public application is verified before admin review and approval creates sc
     "GOODRAISE_DATA_DIR", "GOODRAISE_MANAGER_EMAILS", "GOODRAISE_EMAIL_MODE", "GOODRAISE_PUBLIC_URL",
   ];
   const previous = new Map(environmentKeys.map((key) => [key, process.env[key]]));
+  const originalFetch = globalThis.fetch;
   try {
     for (const key of environmentKeys) delete process.env[key];
     process.env.GOODRAISE_DATA_DIR = directory;
@@ -32,8 +33,8 @@ test("public application is verified before admin review and approval creates sc
       applicantEmail: "Applicant@Example.org",
       applicantPhone: "+972 50 123 4567",
       organizationName: "Test Community",
-      organizationType: "community",
-      organizationRegistrationNumber: "",
+      organizationType: "nonprofit",
+      organizationRegistrationNumber: "580000001",
       campaignName: "Community Campaign",
       category: "קהילה ועזרה הדדית",
       purpose: "Supporting a local community project",
@@ -73,6 +74,30 @@ test("public application is verified before admin review and approval creates sc
     assert.equal(queue.payload.applications[0].applicantEmail, "applicant@example.org");
     assert.equal("emailVerificationTokenHash" in queue.payload.applications[0], false);
 
+    const blockedBeforeVerification = await call(`/api/admin/applications/${queue.payload.applications[0].id}/decision`, {
+      method: "POST", cookie: adminCookie, body: { action: "approve", reviewNote: "Approved for onboarding" },
+    });
+    assert.equal(blockedBeforeVerification.response.status, 409);
+
+    globalThis.fetch = async (url) => {
+      const resourceId = new URL(url).searchParams.get("resource_id");
+      const records = resourceId === "be5b7935-3922-45d4-9638-08871b17ec95"
+        ? [{ "שם עמותה בעברית": "Test Community", "סטטוס עמותה": "רשומה" }]
+        : [{ "האם יש אישור": "נחתם אישור", "שנת האישור": 2026 }];
+      return new Response(JSON.stringify({ success: true, result: { records } }), { status: 200, headers: { "content-type": "application/json" } });
+    };
+    const registryCheck = await call(`/api/admin/applications/${queue.payload.applications[0].id}/organization-verification/refresh`, {
+      method: "POST", cookie: adminCookie,
+    });
+    assert.equal(registryCheck.response.status, 200);
+    assert.equal(registryCheck.payload.application.organizationVerification.registry.status, "verified");
+    const section46 = await call(`/api/admin/applications/${queue.payload.applications[0].id}/organization-verification/section-46`, {
+      method: "POST", cookie: adminCookie,
+      body: { status: "confirmed", taxFileNumber: "123456", expiresAt: "2099-12-31", reference: "official-check" },
+    });
+    assert.equal(section46.response.status, 200);
+    assert.equal(section46.payload.application.organizationVerification.section46.status, "confirmed");
+
     const approved = await call(`/api/admin/applications/${queue.payload.applications[0].id}/decision`, {
       method: "POST", cookie: adminCookie, body: { action: "approve", reviewNote: "Approved for onboarding" },
     });
@@ -92,6 +117,7 @@ test("public application is verified before admin review and approval creates sc
     assert.equal(applicantSession.payload.accessibleCampaigns.length, 1);
     assert.equal(applicantSession.payload.accessibleCampaigns[0].status, "draft");
   } finally {
+    globalThis.fetch = originalFetch;
     for (const [key, value] of previous) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;

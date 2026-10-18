@@ -16,6 +16,12 @@ interface CampaignApplication {
   organizationName: string;
   organizationType: string;
   organizationRegistrationNumber: string;
+  organizationVerification: {
+    checkedAt?: string;
+    registry?: { status?: string; legalName?: string; registryStatus?: string; sourceUrl?: string };
+    properManagement?: { status?: string; approvalStatus?: string; approvalYear?: number | null; sourceUrl?: string };
+    section46?: { status?: string; taxFileNumber?: string; reference?: string; expiresAt?: string; sourceUrl?: string };
+  };
   campaignName: string;
   category: string;
   purpose: string;
@@ -63,6 +69,15 @@ const providerLabels: Record<string, string> = {
   not_sure: "עדיין לא ידוע",
 };
 
+const verificationLabels: Record<string, string> = {
+  verified: "אומת במקור הרשמי",
+  not_valid: "לא תקין לפי המקור הרשמי",
+  not_found: "לא נמצאה רשומה",
+  confirmed: "אושר ידנית מול רשות המסים",
+  not_confirmed: "לא נמצא אישור",
+  not_checked: "טרם נבדק",
+};
+
 function formatDate(value: string) {
   if (!value) return "—";
   return new Intl.DateTimeFormat("he-IL", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
@@ -76,6 +91,7 @@ export function AdminApplicationsPage() {
   const [message, setMessage] = useState("טוענים בקשות…");
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [organizationSelections, setOrganizationSelections] = useState<Record<string, string>>({});
+  const [section46Inputs, setSection46Inputs] = useState<Record<string, { status: string; taxFileNumber: string; reference: string; expiresAt: string }>>({});
   const [busyId, setBusyId] = useState("");
   const [filter, setFilter] = useState("pending");
 
@@ -138,6 +154,45 @@ export function AdminApplicationsPage() {
     }
   };
 
+  const updateApplication = (next: CampaignApplication) => {
+    setApplications((current) => current.map((item) => item.id === next.id ? next : item));
+  };
+
+  const refreshVerification = async (application: CampaignApplication) => {
+    setBusyId(application.id);
+    setMessage("בודקים מול מאגרי משרד המשפטים…");
+    try {
+      const { response, payload } = await requestJson<{ application?: CampaignApplication; message?: string }>(
+        `/api/admin/applications/${encodeURIComponent(application.id)}/organization-verification/refresh`, { method: "POST" },
+      );
+      if (!response.ok || !payload.application) throw new Error(payload.message || "בדיקת העמותה נכשלה.");
+      updateApplication(payload.application);
+      setMessage(payload.message || "בדיקת העמותה הושלמה.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "בדיקת העמותה נכשלה.");
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const saveSection46 = async (application: CampaignApplication) => {
+    const input = section46Inputs[application.id] || { status: "confirmed", taxFileNumber: "", reference: "", expiresAt: "" };
+    setBusyId(application.id);
+    setMessage("שומרים את תוצאת בדיקת סעיף 46…");
+    try {
+      const { response, payload } = await requestJson<{ application?: CampaignApplication; message?: string }>(
+        `/api/admin/applications/${encodeURIComponent(application.id)}/organization-verification/section-46`, { method: "POST", body: input },
+      );
+      if (!response.ok || !payload.application) throw new Error(payload.message || "שמירת סעיף 46 נכשלה.");
+      updateApplication(payload.application);
+      setMessage(payload.message || "תוצאת סעיף 46 נשמרה.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "שמירת סעיף 46 נכשלה.");
+    } finally {
+      setBusyId("");
+    }
+  };
+
   return <div id="goodraise-application-root" className="admin-applications-root" dir="rtl">
     <SkipLink />
     <Header loadSession />
@@ -182,6 +237,37 @@ export function AdminApplicationsPage() {
               {application.story && <><h3>הסיפור</h3><p>{application.story}</p></>}
               {!!application.publicLinks.length && <div className="admin-application-links">{application.publicLinks.map((link) => <a href={link} target="_blank" rel="noreferrer" key={link}>קישור מצורף</a>)}</div>}
             </section>
+            {application.organizationType === "nonprofit" && <section className="admin-application-verification" aria-label="אימות עמותה">
+              <div>
+                <h3>אימות עמותה</h3>
+                <p>הבדיקה הרשמית מאמתת רישום וניהול תקין מול מאגרי משרד המשפטים. סעיף 46 נשמר רק לאחר בדיקה בסימולטור רשות המסים.</p>
+              </div>
+              <div className="admin-application-verification-status">
+                <p><strong>רישום:</strong> {verificationLabels[application.organizationVerification?.registry?.status || "not_checked"] || "טרם נבדק"}{application.organizationVerification?.registry?.legalName && ` · ${application.organizationVerification.registry.legalName}`}</p>
+                <p><strong>ניהול תקין:</strong> {verificationLabels[application.organizationVerification?.properManagement?.status || "not_checked"] || "טרם נבדק"}{application.organizationVerification?.properManagement?.approvalYear ? ` · ${application.organizationVerification.properManagement.approvalYear}` : ""}</p>
+                <p><strong>סעיף 46:</strong> {verificationLabels[application.organizationVerification?.section46?.status || "not_checked"] || "טרם נבדק"}{application.organizationVerification?.section46?.expiresAt ? ` · בתוקף עד ${application.organizationVerification.section46.expiresAt}` : ""}</p>
+              </div>
+              <button type="button" className="button-ghost" disabled={busyId === application.id} onClick={() => void refreshVerification(application)}>בדיקה מול מאגרי משרד המשפטים</button>
+              <div className="admin-application-verification-fields">
+                <label>תוצאת סימולטור סעיף 46
+                  <select value={section46Inputs[application.id]?.status || (application.organizationVerification?.section46?.status === "not_confirmed" ? "not_confirmed" : "confirmed")} onChange={(event) => setSection46Inputs((current) => ({ ...current, [application.id]: { ...(current[application.id] || { taxFileNumber: application.organizationVerification?.section46?.taxFileNumber || "", reference: application.organizationVerification?.section46?.reference || "", expiresAt: application.organizationVerification?.section46?.expiresAt || "" }), status: event.target.value } }))}>
+                    <option value="confirmed">נמצא אישור תקף</option>
+                    <option value="not_confirmed">לא נמצא אישור</option>
+                  </select>
+                </label>
+                <label>מספר תיק מס הכנסה
+                  <input dir="ltr" inputMode="numeric" value={section46Inputs[application.id]?.taxFileNumber ?? application.organizationVerification?.section46?.taxFileNumber ?? ""} onChange={(event) => setSection46Inputs((current) => ({ ...current, [application.id]: { ...(current[application.id] || { status: "confirmed", reference: application.organizationVerification?.section46?.reference || "", expiresAt: application.organizationVerification?.section46?.expiresAt || "" }), taxFileNumber: event.target.value } }))} />
+                </label>
+                <label>תוקף אישור
+                  <input type="date" dir="ltr" value={section46Inputs[application.id]?.expiresAt ?? application.organizationVerification?.section46?.expiresAt ?? ""} onChange={(event) => setSection46Inputs((current) => ({ ...current, [application.id]: { ...(current[application.id] || { status: "confirmed", taxFileNumber: application.organizationVerification?.section46?.taxFileNumber || "", reference: application.organizationVerification?.section46?.reference || "" }), expiresAt: event.target.value } }))} />
+                </label>
+                <label>מספר אסמכתה <small>אופציונלי</small>
+                  <input dir="ltr" maxLength={200} value={section46Inputs[application.id]?.reference ?? application.organizationVerification?.section46?.reference ?? ""} onChange={(event) => setSection46Inputs((current) => ({ ...current, [application.id]: { ...(current[application.id] || { status: "confirmed", taxFileNumber: application.organizationVerification?.section46?.taxFileNumber || "", expiresAt: application.organizationVerification?.section46?.expiresAt || "" }), reference: event.target.value } }))} />
+                </label>
+                <button type="button" className="button-ghost" disabled={busyId === application.id} onClick={() => void saveSection46(application)}>שמירת סעיף 46</button>
+                <a href={application.organizationVerification?.section46?.sourceUrl || "https://www.gov.il/he/service/confirmation-of-donations"} target="_blank" rel="noreferrer">פתיחת הסימולטור הרשמי</a>
+              </div>
+            </section>}
             {application.notificationError && !application.adminNotifiedAt && <p className="admin-application-warning">הודעת המייל למנהלי האתר נכשלה: {application.notificationError}</p>}
             {reviewable ? <div className="admin-application-review">
               <div className="admin-application-review-fields">

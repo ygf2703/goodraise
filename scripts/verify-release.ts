@@ -19,7 +19,7 @@ for (const id of ["app", "goodraise-root", "main", "footer", "page-project", "pa
 assert.doesNotMatch(html, /__INITIAL_|__AUTH_CONFIG__|data:image\/.*?;base64|yellow-dashboard/);
 assert.match(html, /type="module"[^>]+src="\/assets\/.+\.js"/);
 assert.ok(Buffer.byteLength(html) < 200_000, "The application shell unexpectedly exceeds 200 KB.");
-const files = await readdir(output, { recursive: true });
+const files = (await readdir(output, { recursive: true })).map((name) => String(name).replaceAll("\\", "/"));
 assert.ok(!files.some((name) => /admin-dataset|source\.csv|\.local\.json|\.py$/.test(name)), "Private inputs are present in public output.");
 const bootstrap = JSON.parse(await readFile(resolve(import.meta.dirname, "../apps/web/src/generated/bootstrap.json"), "utf8"));
 assert.equal(bootstrap.rows.length, 0, "Donor rows must only be loaded through the scoped API.");

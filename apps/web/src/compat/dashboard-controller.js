@@ -578,6 +578,7 @@ function getDefaultDonationState(campaignPage) {
     donorName: "",
     donorEmail: "",
     donorPhone: "",
+    deliveryAddress: "",
     ambassador: "general",
     dedication: "",
     consent: true,
@@ -604,6 +605,7 @@ function syncDonationStateWithCampaignPage(currentDonation, campaignPage) {
   next.donorName = String(next.donorName || "");
   next.donorEmail = String(next.donorEmail || "");
   next.donorPhone = String(next.donorPhone || "");
+  next.deliveryAddress = String(next.deliveryAddress || "");
   next.ambassador = String(next.ambassador || "general");
   next.dedication = String(next.dedication || "");
   next.message = "";
@@ -1163,6 +1165,7 @@ function createCampaignBuilderDefaults() {
       endTime: "23:59",
       timeZone: "Asia/Jerusalem",
       status: "draft",
+      fundraisingMode: "ambassadors",
     },
     teams: {
       enabled: false,
@@ -1184,6 +1187,9 @@ function createCampaignBuilderDefaults() {
         team: "",
         personalTarget: "",
       },
+    },
+    rewards: {
+      items: [],
     },
     goals: {
       ambassadorGoal: 0,
@@ -1250,6 +1256,7 @@ function buildCampaignSnapshotFromStateParts(parts = {}) {
       recommendedAmount: Number(campaignPage.amountCards?.[2]?.value || campaignPage.amountCards?.[0]?.value || 0),
       presets: cloneSerializable(campaignPage.amountCards || []),
     },
+    rewards: cloneSerializable(builder.rewards),
     ambassadors: {
       ...cloneSerializable(builder.ambassadors),
       records: cloneSerializable(ambassadorDirectory),
@@ -1553,6 +1560,7 @@ function normalizeCampaignBuilderConfig(value) {
   const teams = candidate.teams && typeof candidate.teams === "object" ? candidate.teams : {};
   const permissions = candidate.permissions && typeof candidate.permissions === "object" ? candidate.permissions : {};
   const ambassadors = candidate.ambassadors && typeof candidate.ambassadors === "object" ? candidate.ambassadors : {};
+  const rewards = candidate.rewards && typeof candidate.rewards === "object" ? candidate.rewards : {};
   const goals = candidate.goals && typeof candidate.goals === "object" ? candidate.goals : {};
   const templates = candidate.templates && typeof candidate.templates === "object" ? candidate.templates : {};
   const review = candidate.review && typeof candidate.review === "object" ? candidate.review : {};
@@ -1580,6 +1588,7 @@ function normalizeCampaignBuilderConfig(value) {
       status: ["draft", "scheduled", "live", "paused", "completed", "archived"].includes(String(basics.status || "").trim().toLowerCase())
         ? String(basics.status).trim().toLowerCase()
         : defaults.basics.status,
+      fundraisingMode: String(basics.fundraisingMode || "ambassadors").trim().toLowerCase() === "rewards" ? "rewards" : "ambassadors",
     },
     teams: {
       enabled: Boolean(teams.enabled),
@@ -1609,6 +1618,25 @@ function normalizeCampaignBuilderConfig(value) {
         team: String(ambassadors.manualDraft?.team || "").trim(),
         personalTarget: String(ambassadors.manualDraft?.personalTarget || "").trim(),
       },
+    },
+    rewards: {
+      items: Array.isArray(rewards.items)
+        ? rewards.items
+            .map((item, index) => ({
+              id: normalizeUrlSlug(item?.id || `reward-${index + 1}`) || `reward-${index + 1}`,
+              title: String(item?.title || "").trim(),
+              description: String(item?.description || "").trim(),
+              minimumAmount: Math.max(0, Number(item?.minimumAmount || 0)),
+              inventory: item?.inventory === "" || item?.inventory === null || item?.inventory === undefined
+                ? null
+                : Math.max(0, Math.floor(Number(item.inventory) || 0)),
+              active: item?.active !== false,
+              imageUrl: String(item?.imageUrl || "").trim(),
+              deliveryType: String(item?.deliveryType || "physical").trim().toLowerCase() === "digital" ? "digital" : "physical",
+              fulfillmentCost: Math.max(0, Number(item?.fulfillmentCost || 0)),
+            }))
+            .filter((item) => item.title && item.minimumAmount > 0)
+        : [],
     },
     goals: {
       ambassadorGoal: Number(goals.ambassadorGoal || 0),
@@ -1863,6 +1891,8 @@ function buildCampaignPreflight(snapshot) {
   const goals = snapshot.goals || {};
   const dataSource = snapshot.dataSource || {};
   const permissions = snapshot.permissions || {};
+  const rewards = snapshot.rewards?.items || [];
+  const rewardsMode = basics.fundraisingMode === "rewards";
 
   if (basics.campaignName) {
     ready.push(`זהות קמפיין: ${basics.campaignName}`);
@@ -1897,12 +1927,16 @@ function buildCampaignPreflight(snapshot) {
   } else {
     blocking.push("חסר קישור חיצוני להמשך התרומה.");
   }
-  if (ambassadors.records?.length) {
+  if (rewardsMode && rewards.length) {
+    ready.push(`${formatNumber(rewards.length)} תשורות פעילות הוגדרו.`);
+  } else if (rewardsMode) {
+    blocking.push("בקמפיין תשורות יש להגדיר לפחות תשורה פעילה אחת.");
+  } else if (ambassadors.records?.length) {
     ready.push(`${formatNumber(ambassadors.records.length)} שגרירים מוכנים.`);
   } else {
     warnings.push("עדיין לא נטענו שגרירים.");
   }
-  if (goals.placePrizes?.length || goals.tierPrizes?.length) {
+  if (!rewardsMode && (goals.placePrizes?.length || goals.tierPrizes?.length)) {
     ready.push("מודל פרסים פעיל.");
   } else {
     warnings.push("אין טבלת פרסים פעילה.");
@@ -2215,6 +2249,34 @@ function parseAmountCardText(text) {
     })
     .filter((item) => Number.isFinite(item.value) && item.value > 0 && item.label);
   return normalizeAmountCards(cards);
+}
+
+function parseRewardText(text) {
+  return String(text || "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line, index) => {
+      const [minimumAmountText, titleText = "", descriptionText = "", inventoryText = "", deliveryTypeText = "physical", imageUrl = "", fulfillmentCostText = "0"] = line.split("|");
+      return {
+        id: normalizeUrlSlug(titleText || `reward-${index + 1}`) || `reward-${index + 1}`,
+        title: titleText.trim(),
+        description: descriptionText.trim(),
+        minimumAmount: Math.max(0, Number(minimumAmountText)),
+        inventory: inventoryText.trim() === "" ? null : Math.max(0, Math.floor(Number(inventoryText) || 0)),
+        active: true,
+        deliveryType: deliveryTypeText.trim().toLowerCase() === "digital" ? "digital" : "physical",
+        imageUrl: imageUrl.trim(),
+        fulfillmentCost: Math.max(0, Number(fulfillmentCostText) || 0),
+      };
+    })
+    .filter((item) => item.title && item.minimumAmount > 0);
+}
+
+function formatRewardText(items) {
+  return (items || [])
+    .map((item) => `${Number(item.minimumAmount)}|${item.title}|${item.description || ""}|${item.inventory === null || item.inventory === undefined ? "" : Number(item.inventory)}|${item.deliveryType || "physical"}|${item.imageUrl || ""}|${Number(item.fulfillmentCost || 0)}`)
+    .join("\n");
 }
 
 function formatAmountCardText(cards) {
@@ -3678,6 +3740,7 @@ function normalizeUploadRows(rawRows) {
         email: String(raw["email"] || "").trim().toLowerCase(),
         donor: String(raw["full_name"] || "").trim() || "ללא שם",
         ambassador: String(raw["Ambassador name"] || "").trim() || "ללא שיוך",
+        reward: String(raw["reward"] || "").trim(),
         amount: Number.parseFloat(String(raw["total"] || "0").trim() || "0") || 0,
         city: String(raw["city"] || "").trim() || "ללא עיר",
         status: String(raw["charged_success"] || "").trim().toLowerCase() === "true" ? "success" : "failed",
@@ -4472,17 +4535,45 @@ function renderPublicHeroBadges(prizeRows) {
   elements.publicHeroBadges.innerHTML = `<div class="public-snapshot-grid">${publicBadges.join("")}</div>`;
 }
 
+function getRewardsAnalytics(rows) {
+  const rewards = normalizeCampaignBuilderConfig(state.campaignBuilder).rewards.items;
+  const successRows = (rows || []).filter((row) => row.status === "success");
+  const claimedByReward = new Map(rewards.map((item) => [item.id, 0]));
+  const donorKeys = new Set();
+  successRows.forEach((row) => {
+    const rewardText = String(row.reward || "").toLocaleLowerCase("he-IL");
+    if (!rewardText) return;
+    rewards.forEach((reward) => {
+      if (rewardText.includes(reward.title.toLocaleLowerCase("he-IL"))) {
+        claimedByReward.set(reward.id, (claimedByReward.get(reward.id) || 0) + 1);
+        donorKeys.add(String(row.email || row.donor || row.id));
+      }
+    });
+  });
+  const claimedCount = [...claimedByReward.values()].reduce((sum, value) => sum + value, 0);
+  const limitedRewards = rewards.filter((item) => item.inventory !== null);
+  return {
+    claimedCount,
+    uniqueDonors: donorKeys.size,
+    limitedRewards: limitedRewards.length,
+    remainingInventory: limitedRewards.reduce((sum, item) => sum + Math.max(0, Number(item.inventory || 0) - Number(claimedByReward.get(item.id) || 0)), 0),
+    fulfillmentCost: rewards.reduce((sum, item) => sum + Number(item.fulfillmentCost || 0) * Number(claimedByReward.get(item.id) || 0), 0),
+  };
+}
+
 function renderHeroBadges(filteredRows, prizeRows, compareRows) {
   const filteredTotal = sumAmount(filteredRows);
   const prizeTotal = sumAmount(prizeRows);
   const ambassadorCount = new Set(prizeRows.map((row) => row.ambassador).filter((value) => value && value !== "ללא שיוך")).size;
+  const rewardsMode = getCampaignFundraisingMode() === "rewards";
+  const rewardsAnalytics = getRewardsAnalytics(prizeRows);
   const datasetFreshnessAt = getDatasetFreshnessIso();
   const resetState = isResetDataState();
   renderBrandAssets();
   const badges = [
     ...(resetState ? [`<span class="hero-badge">מאופס</span>`] : []),
     `<span class="hero-badge">${escapeHtml(formatAmount(filteredTotal))} בתצוגה הפעילה</span>`,
-    `<span class="hero-badge">${escapeHtml(formatNumber(ambassadorCount))} שגרירים פעילים בטווח</span>`,
+    `<span class="hero-badge">${rewardsMode ? `${escapeHtml(formatNumber(rewardsAnalytics.claimedCount))} תשורות שנבחרו` : `${escapeHtml(formatNumber(ambassadorCount))} שגרירים פעילים בטווח`}</span>`,
     `<span class="hero-badge">טווח פרויקט: ${escapeHtml(state.meta.projectWindowLabel || "טווח לא זוהה")}</span>`,
     `<span class="hero-badge">בסיס פרסים: ${escapeHtml(formatAmount(prizeTotal))}</span>`,
   ];
@@ -4510,6 +4601,8 @@ function renderMetrics(rows) {
   const forecast = intelligenceEngine.buildForecastModel(rows, context);
   const ambassadors = intelligenceEngine.buildAmbassadorModels(rows, context);
   const activeAmbassadors = ambassadors.filter((item) => item.hasStarted).length;
+  const rewardsMode = getCampaignFundraisingMode() === "rewards";
+  const rewardsAnalytics = getRewardsAnalytics(rows);
   const average = rows.length ? total / rows.length : 0;
   const targetPct = totalGoal > 0 ? total / totalGoal : 0;
   const timeRemainingHours = Math.max(0, Math.round(velocity.bounds.remainingHours));
@@ -4518,7 +4611,13 @@ function renderMetrics(rows) {
     { label: "תחזית סיום", value: formatAmount(forecast.projectedFinal), detail: totalGoal ? `${formatPercent(forecast.projectedTargetPct)} מהיעד | ${forecast.confidence}` : forecast.confidenceReason },
     { label: "זמן שנותר", value: `${formatNumber(timeRemainingHours)} שעות`, detail: `חלון קמפיין: ${formatPercent(velocity.bounds.elapsedRatio)} הושלם` },
     { label: "תרומות", value: formatNumber(rows.length), detail: `ממוצע לתרומה ${formatAmount(average)}` },
-    { label: "שגרירים פעילים", value: formatNumber(activeAmbassadors), detail: `${formatNumber(ambassadors.length)} שגרירים מזוהים` },
+    rewardsMode
+      ? { label: "תשורות שנבחרו", value: formatNumber(rewardsAnalytics.claimedCount), detail: `${formatNumber(rewardsAnalytics.uniqueDonors)} תורמים עם תשורה` }
+      : { label: "שגרירים פעילים", value: formatNumber(activeAmbassadors), detail: `${formatNumber(ambassadors.length)} שגרירים מזוהים` },
+    ...(rewardsMode ? [
+      { label: "מלאי שנותר", value: formatNumber(rewardsAnalytics.remainingInventory), detail: `${formatNumber(rewardsAnalytics.limitedRewards)} תשורות עם מלאי מוגבל` },
+      { label: "עלות מימוש צפויה", value: formatAmount(rewardsAnalytics.fulfillmentCost), detail: "לפי תשורות שסומנו בעסקאות ששולמו" },
+    ] : []),
     { label: "קצב גיוס נוכחי", value: `${formatAmount(velocity.last3Hours.amountPerHour)}/שעה`, detail: `שינוי ${formatSignedPercent(velocity.changeVsPrevious3Hours.amountRatio)} מול 3 השעות הקודמות` },
     { label: "Campaign Health", value: `${formatNumber(health.score)}/100`, detail: health.label },
     { label: "כשלי סליקה", value: formatNumber(rows.filter((row) => row.status === "failed").length), detail: `${formatPercent(rows.length ? rows.filter((row) => row.status === "failed").length / rows.length : 0)} מכלל העסקאות` },
@@ -6187,6 +6286,18 @@ function getSelectedAmountCard() {
   return (state.campaignPage.amountCards || []).find((item) => Number(item.value || 0) === Number(state.donation.selectedAmount || 0)) || null;
 }
 
+function getCampaignFundraisingMode() {
+  return normalizeCampaignBuilderConfig(state.campaignBuilder).basics.fundraisingMode;
+}
+
+function getActiveCampaignRewards() {
+  return normalizeCampaignBuilderConfig(state.campaignBuilder).rewards.items.filter((item) => item.active && (item.inventory === null || item.inventory > 0));
+}
+
+function getEligibleCampaignRewards(amount = getProjectSelectedAmount()) {
+  return getActiveCampaignRewards().filter((item) => Number(amount || 0) >= item.minimumAmount);
+}
+
 function buildProjectDonationUrl() {
   const baseUrl = String(state.campaignPage.externalDonationUrl || "").trim();
   if (!baseUrl) {
@@ -6206,12 +6317,20 @@ function buildProjectDonationUrl() {
   if (state.donation.donorPhone) {
     url.searchParams.set("phone", state.donation.donorPhone);
   }
+  if (state.donation.deliveryAddress) {
+    url.searchParams.set("delivery_address", state.donation.deliveryAddress);
+  }
   if (state.donation.ambassador && state.donation.ambassador !== "general") {
     url.searchParams.set("ambassador", state.donation.ambassador);
     const ambassadorRecord = getAmbassadorRecordByFullName(state.donation.ambassador);
     if (ambassadorRecord?.nickname) {
       url.searchParams.set("ambassador_nickname", ambassadorRecord.nickname);
     }
+  }
+  const rewards = getEligibleCampaignRewards(selectedAmount);
+  if (rewards.length) {
+    url.searchParams.set("reward", rewards.map((item) => item.title).join(" | "));
+    url.searchParams.set("reward_ids", rewards.map((item) => item.id).join(","));
   }
   url.searchParams.set("project_slug", getCampaignProjectSlug());
   if (state.donation.dedication) {
@@ -6226,6 +6345,7 @@ function renderCampaignDesigner(force = false) {
   }
   const settings = state.campaignPage;
   const builder = normalizeCampaignBuilderConfig(state.campaignBuilder);
+  const rewardsMode = builder.basics.fundraisingMode === "rewards";
   state.campaignBuilder = builder;
   const snapshot = getCampaignBuilderSnapshot();
   const campaignRegistry = normalizeCampaignRegistry(state.campaignRegistry);
@@ -6251,9 +6371,9 @@ function renderCampaignDesigner(force = false) {
     "פרטי קמפיין",
     "מיתוג וסיפור",
     "חוויית תרומה",
-    "שגרירים",
-    "צוותים",
-    "יעדים ופרסים",
+    rewardsMode ? "תשורות" : "שגרירים",
+    rewardsMode ? "מימוש ותפעול" : "צוותים",
+    rewardsMode ? "יעדים ומלאי" : "יעדים ופרסים",
     "דאטה ואינטגרציה",
     "גישה והרשאות",
     "Review & Publish",
@@ -6416,6 +6536,14 @@ function renderCampaignDesigner(force = false) {
           <select class="form-select" data-builder-setting="basics.currency">
             ${["ILS", "USD", "EUR"].map((currency) => `<option value="${currency}"${builder.basics.currency === currency ? " selected" : ""}>${currency}</option>`).join("")}
           </select>
+        </label>
+        <label class="form-label">
+          סוג קמפיין
+          <select class="form-select" data-builder-setting="basics.fundraisingMode"${builder.basics.status === "draft" ? "" : " disabled"}>
+            <option value="ambassadors"${!rewardsMode ? " selected" : ""}>קמפיין שגרירים</option>
+            <option value="rewards"${rewardsMode ? " selected" : ""}>קמפיין תשורות</option>
+          </select>
+          <span class="field-hint">${builder.basics.status === "draft" ? "הבחירה קובעת את ממשק הניהול והעמוד הציבורי." : "סוג הקמפיין נעול לאחר יציאה ממצב טיוטה."}</span>
         </label>
         <label class="form-label">
           סטטוס קמפיין
@@ -6605,6 +6733,26 @@ function renderCampaignDesigner(force = false) {
         <textarea class="form-control" data-campaign-setting="successHint">${escapeHtml(settings.successHint)}</textarea>
       </label>
     `;
+  } else if (currentStep === 4 && rewardsMode) {
+    stepMarkup = `
+      <section class="control-group">
+        <div class="control-group-header">
+          <h4>תשורות לתורמים</h4>
+          <p>כל שורה מגדירה תשורה אחת. הזכאות נוצרת אוטומטית ובמצטבר לפי סכום התרומה; מלאי ריק פירושו ללא הגבלה.</p>
+        </div>
+        <label class="form-label form-label--full">
+          רשימת תשורות
+          <textarea class="form-control settings-textarea" data-rewards-text placeholder="20|מכתב תודה|הודעת תודה אישית||digital|https://...|0&#10;50|מכתב חתום|מכתב חתום על ידי דמות X|100|physical|https://...|12">${escapeHtml(formatRewardText(builder.rewards.items))}</textarea>
+          <span class="field-hint">פורמט: <code>סכום|שם|תיאור|מלאי|digital/physical|כתובת תמונה|עלות מימוש</code></span>
+        </label>
+      </section>
+      <div class="signal-grid">
+        ${builder.rewards.items.length
+          ? builder.rewards.items.map((item) => `<article class="analysis-card">${item.imageUrl ? `<img class="project-media" src="${escapeAttribute(item.imageUrl)}" alt="${escapeAttribute(item.title)}" />` : ""}<h4>${escapeHtml(item.title)}</h4><p>${escapeHtml(item.description || "ללא תיאור")}</p><ul><li>תרומה החל מ־${escapeHtml(formatAmount(item.minimumAmount))}</li><li>${item.inventory === null ? "מלאי ללא הגבלה" : `מלאי: ${escapeHtml(formatNumber(item.inventory))}`}</li><li>${item.deliveryType === "digital" ? "מסירה דיגיטלית במייל" : "משלוח עד הדלת"}</li><li>עלות מימוש: ${escapeHtml(formatAmount(item.fulfillmentCost || 0))}</li></ul></article>`).join("")
+          : `<div class="empty-state">הגדירו לפחות תשורה אחת לפני פרסום קמפיין תשורות.</div>`}
+      </div>
+      <div class="settings-panel-note">בחירת התשורה עוברת לספק הסליקה כפרמטר <code>reward</code>. הקצאת מלאי ומסירה סופיות מתבצעות רק לאחר חיבור אישור תשלום/וובהוק.</div>
+    `;
   } else if (currentStep === 4) {
     stepMarkup = `
       <section class="control-group">
@@ -6669,6 +6817,18 @@ function renderCampaignDesigner(force = false) {
       </section>
       ${ambassadorRowsMarkup}
     `;
+  } else if (currentStep === 5 && rewardsMode) {
+    stepMarkup = `
+      <section class="analysis-card">
+        <h4>תפעול ומימוש תשורות</h4>
+        <p>בקמפיין תשורות אין צוותי גיוס או לינקים אישיים. ניהול המימוש מתבסס על עמודת <code>reward</code> בנתוני הסליקה המיובאים.</p>
+        <ul>
+          <li>דאגו שמקור הנתונים מחזיר את שם התשורה לכל עסקה.</li>
+          <li>השתמשו במסך הנתונים ובפילטרים כדי לאתר עסקאות ששולמה עבורן תשורה.</li>
+          <li>פרטי משלוח ומסירה אינם נשמרים במערכת בשלב זה.</li>
+        </ul>
+      </section>
+    `;
   } else if (currentStep === 5) {
     stepMarkup = `
       <div class="campaign-settings-grid">
@@ -6696,6 +6856,24 @@ function renderCampaignDesigner(force = false) {
         <button class="button-secondary" type="button" data-builder-action="add-team">הוספת צוות</button>
       </div>
       <div class="signal-grid">${teamsMarkup}</div>
+    `;
+  } else if (currentStep === 6 && rewardsMode) {
+    stepMarkup = `
+      <div class="campaign-settings-grid">
+        <label class="form-label">
+          יעד קמפיין
+          <input class="form-control" type="number" min="0" step="100" value="${escapeAttribute(state.goals.total || "")}" data-builder-goal="total" />
+        </label>
+        <label class="form-label">
+          יעד יומי
+          <input class="form-control" type="number" min="0" step="100" value="${escapeAttribute(state.goals.daily || "")}" data-builder-goal="daily" />
+        </label>
+      </div>
+      <section class="analysis-card">
+        <h4>בקרת מלאי</h4>
+        <p>המלאי המוצג בעמוד הציבורי הוא המלאי שהוגדר. לאחר חיבור וובהוק תשלום, יהיה אפשר להפחית מלאי באופן אטומי ולהציג סטטוס מימוש.</p>
+        <ul>${builder.rewards.items.length ? builder.rewards.items.map((item) => `<li>${escapeHtml(item.title)}: ${item.inventory === null ? "ללא הגבלה" : `${escapeHtml(formatNumber(item.inventory))} יחידות`}</li>`).join("") : "<li>אין תשורות פעילות.</li>"}</ul>
+      </section>
     `;
   } else if (currentStep === 6) {
     stepMarkup = `
@@ -6923,6 +7101,9 @@ function renderProjectPage() {
 
   const settings = state.campaignPage;
   const campaignIsCompleted = getActiveCampaignStatus() === "completed";
+  const rewardsMode = getCampaignFundraisingMode() === "rewards";
+  const rewards = getActiveCampaignRewards();
+  const eligibleRewards = getEligibleCampaignRewards();
   const prizeRows = getPrizeScopeRows();
   const totalRaised = sumAmount(prizeRows);
   const latestCreated = getLatestCreatedIso(prizeRows);
@@ -6932,8 +7113,8 @@ function renderProjectPage() {
   const selectedAmount = getProjectSelectedAmount();
   const selectedAmountCard = getSelectedAmountCard();
   const donationSummary = selectedAmount ? formatAmount(selectedAmount) : "יש לבחור סכום";
-  const selectedAmountLabel = selectedAmountCard?.label || "תרומה פעילה";
-  const selectedAmountDescription = selectedAmountCard?.description || "הסכום שתבחרו יועבר לספק התשלום החיצוני ויצורף לפרטי התרומה שתזינו כאן.";
+  const selectedAmountLabel = rewardsMode ? (eligibleRewards.length ? `${eligibleRewards.length} תשורות זכאיות` : "טרם הגעתם לסכום מזכה") : selectedAmountCard?.label || "תרומה פעילה";
+  const selectedAmountDescription = rewardsMode ? "כל תשורה שסכום המינימום שלה נמוך או שווה לסכום התרומה מתווספת אוטומטית." : selectedAmountCard?.description || "הסכום שתבחרו יועבר לספק התשלום החיצוני ויצורף לפרטי התרומה שתזינו כאן.";
   const storyMarkup = renderSimpleMarkdown(settings.storyMarkdown);
   const ambassadors = [
     ...new Set([
@@ -6965,7 +7146,7 @@ function renderProjectPage() {
             <p class="project-subtitle">${escapeHtml(settings.subtitle)}</p>
             <div class="project-hero-actions">
               <button class="button-primary action-button" type="button" data-project-action="scroll-donation">${escapeHtml(settings.primaryCtaLabel || "לתרומה")}</button>
-              <button class="button-secondary action-button secondary" type="button" data-project-action="go-prizes">${escapeHtml(settings.secondaryCtaLabel || "צפייה במובילים ובזוכים")}</button>
+              ${rewardsMode ? "" : `<button class="button-secondary action-button secondary" type="button" data-project-action="go-prizes">${escapeHtml(settings.secondaryCtaLabel || "צפייה במובילים ובזוכים")}</button>`}
             </div>
             <div class="project-stat-grid">
               ${(settings.stats || []).map((item) => `
@@ -6986,7 +7167,7 @@ function renderProjectPage() {
               </div>
               <div class="project-progress-meta">
                 <span>${totalGoal > 0 ? `התקדמות מול יעד: ${escapeHtml(formatNumber(progressPercent.toFixed(1)))}%` : "יעד כולל יוצג כאן לאחר הזנה במסך הניהול"}</span>
-                <span>${leaderboard.length ? `שגרירים פעילים: ${escapeHtml(formatNumber(leaderboard.length))}` : "עדיין אין שגרירים פעילים בתצוגה"}</span>
+                <span>${rewardsMode ? `${escapeHtml(formatNumber(rewards.length))} תשורות פעילות` : leaderboard.length ? `שגרירים פעילים: ${escapeHtml(formatNumber(leaderboard.length))}` : "עדיין אין שגרירים פעילים בתצוגה"}</span>
               </div>
             </div>
           </div>
@@ -7032,7 +7213,7 @@ function renderProjectPage() {
               <div class="donation-step-meta">המשך לחלון מאובטח של ספק התשלום החיצוני.</div>
             </article>
           </div>
-          ${settings.showRecurring ? `
+          ${settings.showRecurring && !rewardsMode ? `
             <div class="donation-frequency" role="tablist" aria-label="סוג תרומה">
               <button class="donation-frequency-button${state.donation.frequency === "one_time" ? " is-active" : ""}" type="button" data-project-action="set-frequency" data-value="one_time">חד פעמית</button>
               <button class="donation-frequency-button${state.donation.frequency === "monthly" ? " is-active" : ""}" type="button" data-project-action="set-frequency" data-value="monthly">חודשית</button>
@@ -7048,6 +7229,21 @@ function renderProjectPage() {
             </div>
             <div class="donation-impact-description">${escapeHtml(selectedAmountDescription)}</div>
           </div>
+          ${rewardsMode ? `
+            <div class="section-header">
+              <div><h4>התשורות שלכם</h4><div class="text-small text-muted">הזכאות נקבעת אוטומטית ובמצטבר לפי סכום התרומה.</div></div>
+            </div>
+            <div class="amount-grid">
+              ${rewards.length ? rewards.map((reward) => `
+                <article class="amount-card${eligibleRewards.some((item) => item.id === reward.id) ? " is-active" : ""}">
+                  ${reward.imageUrl ? `<img class="project-media" src="${escapeAttribute(reward.imageUrl)}" alt="${escapeAttribute(reward.title)}" />` : ""}
+                  <div class="amount-card-value">החל מ־${escapeHtml(formatAmount(reward.minimumAmount))}</div>
+                  <div class="amount-card-label">${escapeHtml(reward.title)}</div>
+                  <div class="amount-card-description">${escapeHtml(reward.description || "")}</div>
+                  <div class="text-small text-muted">${reward.deliveryType === "digital" ? "נשלח למייל" : "משלוח עד הדלת"} | ${reward.inventory === null ? "מלאי ללא הגבלה" : `זמין מתוך ${escapeHtml(formatNumber(reward.inventory))}`}</div>
+                </article>`).join("") : `<div class="empty-state">התשורות עדיין אינן זמינות.</div>`}
+            </div>
+          ` : ""}
           <div class="amount-grid">
             ${(settings.amountCards || []).map((item) => `
               <button class="amount-card${Number(state.donation.selectedAmount) === Number(item.value) && !state.donation.customAmount ? " is-active" : ""}" type="button" data-project-action="select-amount" data-value="${Number(item.value)}">
@@ -7074,12 +7270,16 @@ function renderProjectPage() {
               טלפון
               <input class="form-control" type="tel" value="${escapeAttribute(state.donation.donorPhone)}" data-donation-field="donorPhone" placeholder="050-0000000" dir="ltr" />
             </label>
-            <label class="form-label">
+            ${rewardsMode && eligibleRewards.some((item) => item.deliveryType === "physical") ? `<label class="form-label form-label--full">
+              כתובת למשלוח עד הדלת
+              <textarea class="form-control" data-donation-field="deliveryAddress" placeholder="רחוב, מספר, עיר ומיקוד">${escapeHtml(state.donation.deliveryAddress)}</textarea>
+            </label>` : ""}
+            ${rewardsMode ? "" : `<label class="form-label">
               שיוך לשגריר/ה
               <select class="form-select" data-donation-field="ambassador">
                 ${ambassadorOptions}
               </select>
-            </label>
+            </label>`}
             <label class="form-label form-label--full">
               הקדשה או הערה
               <textarea class="form-control" data-donation-field="dedication" placeholder="רשות בלבד">${escapeHtml(state.donation.dedication)}</textarea>
@@ -7087,8 +7287,8 @@ function renderProjectPage() {
           </div>
           <div class="donation-summary">
             <div><strong>סכום שנבחר:</strong> ${escapeHtml(donationSummary)}</div>
-            <div><strong>מסלול:</strong> ${state.donation.frequency === "monthly" ? "תרומה חודשית" : "תרומה חד פעמית"}</div>
-            <div><strong>יעד שיוך:</strong> ${escapeHtml(state.donation.ambassador === "general" ? "תרומה כללית לפרויקט" : state.donation.ambassador || "תרומה כללית לפרויקט")}</div>
+            <div><strong>מסלול:</strong> ${rewardsMode ? "תרומה חד פעמית עם תשורה" : state.donation.frequency === "monthly" ? "תרומה חודשית" : "תרומה חד פעמית"}</div>
+            <div><strong>${rewardsMode ? "זכאויות:" : "יעד שיוך:"}</strong> ${escapeHtml(rewardsMode ? eligibleRewards.map((item) => item.title).join(" + ") || "טרם הגעתם לסכום מזכה" : state.donation.ambassador === "general" ? "תרומה כללית לפרויקט" : state.donation.ambassador || "תרומה כללית לפרויקט")}</div>
           </div>
           <div class="project-trust-list">
             <span class="project-trust-chip">SSL אצל ספק חיצוני</span>
@@ -7264,6 +7464,12 @@ function bindEvents() {
           renderProjectPage();
           return;
         }
+        if (getCampaignFundraisingMode() === "rewards" && getEligibleCampaignRewards(selectedAmount).some((item) => item.deliveryType === "physical") && !String(state.donation.deliveryAddress || "").trim()) {
+          state.donation.message = "יש למלא כתובת למשלוח עבור התשורות הפיזיות.";
+          state.donation.tone = "error";
+          renderProjectPage();
+          return;
+        }
         try {
           const outgoingUrl = buildProjectDonationUrl();
           state.donation.message = "המעבר בוצע לחלון חדש של ספק התשלום.";
@@ -7308,6 +7514,14 @@ function bindEvents() {
 
   if (elements.campaignDesignerPanel) {
     listen(elements.campaignDesignerPanel, "input", (event) => {
+      if (event.target?.hasAttribute("data-rewards-text")) {
+        state.campaignBuilder = normalizeCampaignBuilderConfig({
+          ...state.campaignBuilder,
+          rewards: { items: parseRewardText(event.target.value) },
+        });
+        queueCampaignBuilderAutosave("רשימת התשורות נשמרת בטיוטת הקמפיין.");
+        return;
+      }
       if (event.target?.id === "prize-exclusions-input") {
         const excludedAmbassadors = event.target.value.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
         state.prizeModel = normalizePrizeModel({ ...state.prizeModel, excludedAmbassadors });
@@ -7421,6 +7635,17 @@ function bindEvents() {
 
       if (event.target?.hasAttribute("data-builder-template")) {
         applyCampaignTemplate(event.target.value);
+        renderCampaignDesigner(true);
+        renderProjectPage();
+        return;
+      }
+
+      if (event.target?.dataset?.builderSetting === "basics.fundraisingMode") {
+        const nextBuilder = cloneSerializable(state.campaignBuilder);
+        setValueAtPath(nextBuilder, "basics.fundraisingMode", event.target.value);
+        state.campaignBuilder = normalizeCampaignBuilderConfig(nextBuilder);
+        state.donation.ambassador = "general";
+        queueCampaignBuilderAutosave("סוג הקמפיין עודכן ונשמר בטיוטה.");
         renderCampaignDesigner(true);
         renderProjectPage();
         return;

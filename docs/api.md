@@ -34,6 +34,8 @@ Account emails are case-insensitive: setup/login input is trimmed and lowercased
 | GET | `/api/admin/accounts` | Site admin | Approved users, password/activity state, memberships and available organizations/campaigns |
 | POST | `/api/admin/accounts` | Site admin | Creates or replaces an account's active/site-admin/membership state; new users set a password at first login |
 | GET | `/api/admin/applications` | Site admin | Verified application review queue plus organizations available for optional attachment |
+| POST | `/api/admin/applications/:id/organization-verification/refresh` | Site admin | Queries the published Ministry of Justice datasets for registration and proper-management status |
+| POST | `/api/admin/applications/:id/organization-verification/section-46` | Site admin | `{status: "confirmed" | "not_confirmed", taxFileNumber?, expiresAt?, reference?}`; records a human check against the official Tax Authority simulator |
 | POST | `/api/admin/applications/:id/decision` | Site admin | `{action: "approve" | "reject", reviewNote?, organizationId?}`; approval creates the campaign/account contract atomically in PostgreSQL |
 | GET | `/api/organizations/:organizationId/campaigns` | Organization access | `{organizationId, campaigns}` |
 | POST | `/api/organizations/:organizationId/campaigns` | Organization admin+ | Campaign snapshot or `{config: snapshot}`; `201`, registry-shaped config |
@@ -56,6 +58,8 @@ There are no general delete endpoints, payment endpoint, hosted password-recover
 Public application input contains contact details, organization identity, campaign name/category/purpose/story, target, optional public links, external-provider readiness and consent. It deliberately excludes campaign dates, passwords and provider secrets. Verification tokens are random, stored only as hashes, expire after 24 hours and are consumed through a POST action from `/start/verify`. Unverified applications never appear in the admin queue. Public submissions have a hidden bot trap and a bounded per-email/client submission window; this is abuse mitigation, not a replacement for an edge/distributed rate limiter at higher traffic.
 
 PostgreSQL approval locks the application row and creates or selects the organization, campaign/config/source/empty dataset, approved user and organization membership in one transaction. Repeated approval is idempotent. Existing users retain their password and other memberships. Rejection requires a reviewer note. Applicant verification, site-admin notification and decision mail use provider idempotency keys; provider failures are logged and surfaced through stored notification diagnostics or the decision response.
+
+For an application marked as a nonprofit, GoodRaise requires three distinct checks before approval: a registered-association result and a signed proper-management result from the Ministry of Justice public datasets, plus an active Section 46 result recorded by a site admin after using the official Tax Authority simulator. The public datasets do not replace the Tax Authority’s official Section 46 result; the system never infers tax eligibility from the association number or name alone.
 
 Completed-campaign endpoints are anonymous and aggregate-only. They return public cache headers, a Netlify CDN policy and an ETag; matching `If-None-Match` requests receive `304`. The index cache is refreshed from persisted snapshots at most every five minutes per Node instance. Detail requests use the same warmed in-memory snapshot and never fall back to the donation ledger.
 

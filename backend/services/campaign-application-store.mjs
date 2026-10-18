@@ -30,6 +30,13 @@ import {
   normalizeRole,
 } from "./multi-tenant-model.mjs";
 import { createPlatformStore } from "./platform-store.mjs";
+import {
+  OrganizationVerificationError,
+  normalizeRegistrationNumber,
+  normalizeSection46Confirmation,
+  nonprofitVerificationIsApprovalReady,
+  verifyOrganizationAgainstOfficialRegistry,
+} from "./organization-verification.mjs";
 
 const DATA_DIR = process.env.GOODRAISE_DATA_DIR || resolve(process.cwd(), "work", "data");
 const APPLICATION_DEV_STORE_PATH = resolve(DATA_DIR, "goodraise-applications-dev.json");
@@ -128,13 +135,18 @@ function normalizeApplicationInput(raw = {}) {
   }
   if (raw.consentAccepted !== true) throw new ApplicationInputError("יש לאשר את תנאי הגשת הבקשה ומדיניות הפרטיות.");
 
+  const organizationRegistrationNumber = normalizeText(raw.organizationRegistrationNumber, 80);
+  if (organizationType === "nonprofit" && !/^\d{9}$/.test(normalizeRegistrationNumber(organizationRegistrationNumber))) {
+    throw new ApplicationInputError("לעמותה או מלכ״ר יש להזין מספר עמותה בן 9 ספרות.");
+  }
+
   return {
     applicantName,
     applicantEmail,
     applicantPhone,
     organizationName: requireLength(raw.organizationName, "שם ההתארגנות", 2, 160),
     organizationType,
-    organizationRegistrationNumber: normalizeText(raw.organizationRegistrationNumber, 80),
+    organizationRegistrationNumber,
     campaignName: requireLength(raw.campaignName, "שם הקמפיין", 2, 120),
     category: requireLength(raw.category, "קטגוריה", 2, 80),
     purpose: requireLength(raw.purpose, "מטרת הקמפיין", 10, 240),
@@ -194,6 +206,7 @@ function mapApplicationRow(row) {
     organizationName: String(row.organization_name || row.organizationName || ""),
     organizationType: String(row.organization_type || row.organizationType || ""),
     organizationRegistrationNumber: String(row.organization_registration_number || row.organizationRegistrationNumber || ""),
+    organizationVerification: row.organization_verification || row.organizationVerification || {},
     campaignName: String(row.campaign_name || row.campaignName || ""),
     category: String(row.category || ""),
     purpose: String(row.purpose || ""),
@@ -267,6 +280,7 @@ async function createOrRefreshApplication(input, verification) {
       approvedOrganizationId: "",
       approvedCampaignId: "",
       reviewedAt: "",
+      organizationVerification: {},
       createdAt: reusable?.createdAt || now,
       updatedAt: now,
     });
@@ -551,6 +565,77 @@ async function listApplications() {
   return result.rows.map(mapApplicationRow);
 }
 
+async function saveOrganizationVerification(application, verification, actorEmail, eventType) {
+  const normalized = verification && typeof verification === "object" ? verification : {};
+  if (!hasDatabase()) {
+    const saved = await saveLocalApplication({ ...application, organizationVerification: normalized, updatedAt: isoNow() });
+    await appendLocalEvent(application.id, eventType, actorEmail, { registrationNumber: saved.organizationRegistrationNumber });
+    return saved;
+  }
+  const result = await getDatabasePool().query(`
+    UPDATE goodraise.campaign_applications
+    SET organization_verification = $2::jsonb, updated_at = NOW()
+    WHERE id = $1::uuid
+    RETURNING *
+  `, [application.id, JSON.stringify(normalized)]);
+  if (!result.rowCount) throw new ApplicationInputError("הבקשה לא נמצאה.", 404);
+  await getDatabasePool().query(`
+    INSERT INTO goodraise.campaign_application_events (id, application_id, event_type, actor_email, detail)
+    VALUES ($1::uuid, $2::uuid, $3, $4, $5::jsonb)
+  `, [randomUUID(), application.id, eventType, actorEmail, JSON.stringify({ registrationNumber: application.organizationRegistrationNumber })]);
+  return mapApplicationRow(result.rows[0]);
+}
+
+export async function refreshApplicationOrganizationVerification(request, applicationId) {
+  const access = await requireSiteAdmin(request);
+  if (access.error) return access.error;
+  try {
+    const application = await getApplicationById(applicationId);
+    if (!application) throw new ApplicationInputError("הבקשה לא נמצאה.", 404);
+    if (application.organizationType !== "nonprofit") {
+      throw new ApplicationInputError("בדיקת עמותה רשמית זמינה רק לבקשות מסוג עמותה או מלכ״ר.");
+    }
+    const official = await verifyOrganizationAgainstOfficialRegistry(application.organizationRegistrationNumber);
+    const verification = {
+      ...official,
+      section46: application.organizationVerification?.section46?.status
+        ? application.organizationVerification.section46
+        : official.section46,
+    };
+    const saved = await saveOrganizationVerification(application, verification, access.auth.email, "organization_registry_checked");
+    return jsonResponse(200, { application: adminApplication(saved), message: "הבדיקה מול מאגרי משרד המשפטים הושלמה." });
+  } catch (error) {
+    if (error instanceof ApplicationInputError || error instanceof OrganizationVerificationError) {
+      return jsonResponse(error.status, { message: error.message });
+    }
+    throw error;
+  }
+}
+
+export async function saveApplicationSection46Verification(request, applicationId, raw = {}) {
+  const access = await requireSiteAdmin(request);
+  if (access.error) return access.error;
+  try {
+    const application = await getApplicationById(applicationId);
+    if (!application) throw new ApplicationInputError("הבקשה לא נמצאה.", 404);
+    if (application.organizationType !== "nonprofit") {
+      throw new ApplicationInputError("אימות סעיף 46 רלוונטי רק לעמותה או מלכ״ר.");
+    }
+    const section46 = normalizeSection46Confirmation(raw, access.auth.email);
+    const saved = await saveOrganizationVerification(application, {
+      ...(application.organizationVerification || {}),
+      registrationNumber: normalizeRegistrationNumber(application.organizationRegistrationNumber),
+      section46,
+    }, access.auth.email, "organization_section_46_checked");
+    return jsonResponse(200, { application: adminApplication(saved), message: "תוצאת בדיקת סעיף 46 נשמרה." });
+  } catch (error) {
+    if (error instanceof ApplicationInputError || error instanceof OrganizationVerificationError) {
+      return jsonResponse(error.status, { message: error.message });
+    }
+    throw error;
+  }
+}
+
 export async function getCampaignApplications(request) {
   const access = await requireSiteAdmin(request);
   if (access.error) return access.error;
@@ -623,6 +708,7 @@ function buildApprovedCampaignConfig(application, ids, reviewerEmail, organizati
       applicationReference: application.referenceCode,
       externalProviderStatus: application.externalProviderStatus,
       publicLinks: application.publicLinks,
+      organizationVerification: application.organizationVerification || {},
     },
     meta: { lastSavedAt: now, lastSavedBy: reviewerEmail },
   };
@@ -643,6 +729,9 @@ async function getApplicationById(id) {
 async function approveLocalApplication(request, application, reviewerEmail, reviewNote, selectedOrganizationId = "") {
   if (application.status === "approved") return application;
   if (!REVIEWABLE_STATUSES.has(application.status)) throw new ApplicationInputError("ניתן לאשר רק בקשה שממתינה לבדיקה.", 409);
+  if (application.organizationType === "nonprofit" && !nonprofitVerificationIsApprovalReady(application.organizationVerification)) {
+    throw new ApplicationInputError("יש להשלים אימות רישום, ניהול תקין וסעיף 46 תקף לפני אישור עמותה.", 409);
+  }
   const generatedIds = stableApprovalIds(application);
   const now = isoNow();
   const selectedOrganization = selectedOrganizationId ? await getOrganization(selectedOrganizationId) : null;
@@ -715,6 +804,9 @@ async function approvePostgresApplication(applicationId, reviewerEmail, reviewNo
       };
     }
     if (!REVIEWABLE_STATUSES.has(application.status)) throw new ApplicationInputError("ניתן לאשר רק בקשה שממתינה לבדיקה.", 409);
+    if (application.organizationType === "nonprofit" && !nonprofitVerificationIsApprovalReady(application.organizationVerification)) {
+      throw new ApplicationInputError("יש להשלים אימות רישום, ניהול תקין וסעיף 46 תקף לפני אישור עמותה.", 409);
+    }
     const generatedIds = stableApprovalIds(application);
     let organizationUuid = randomUUID();
     let organizationAppId = generatedIds.organizationId;
