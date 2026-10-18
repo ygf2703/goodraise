@@ -1,14 +1,17 @@
+import { Button, ButtonLink } from "./Button";
+
 export function AccountHomePanel() {
   return (<section id="account-home" className="account-home" hidden>
     <div className="account-home-heading">
       <div>
-        <span className="brand-kicker">החשבון שלי</span>
-        <h1>הפרויקטים שלי</h1>
-        <p>הגישה לכל פרויקט נקבעת לפי התפקיד שהוגדר עבורך על ידי מנהלי האתר.</p>
+        <span id="account-home-kicker" className="brand-kicker">החשבון שלי</span>
+        <h1 id="account-home-title" tabIndex={-1}>הפרויקטים שלי</h1>
+        <p id="account-home-description">הגישה לכל פרויקט נקבעת לפי התפקיד שהוגדר עבורך על ידי מנהלי האתר.</p>
       </div>
     </div>
 
-    <section className="account-project-section" aria-labelledby="active-projects-title">
+    <div id="project-navigation-status" role="status" aria-live="polite"></div>
+    <section id="account-active-projects" className="account-project-section" aria-labelledby="active-projects-title">
       <div className="public-panel-header">
         <h2 id="active-projects-title">פרויקטים פעילים</h2>
         <span id="active-projects-count" className="status-chip"></span>
@@ -17,7 +20,7 @@ export function AccountHomePanel() {
       <p id="active-projects-empty" className="account-empty" hidden>אין כרגע פרויקטים פעילים המשויכים לחשבון.</p>
     </section>
 
-    <section className="account-project-section" aria-labelledby="completed-projects-title">
+    <section id="account-completed-projects" className="account-project-section" aria-labelledby="completed-projects-title">
       <div className="public-panel-header">
         <h2 id="completed-projects-title">פרויקטים שהסתיימו</h2>
         <span id="completed-projects-count" className="status-chip"></span>
@@ -34,8 +37,8 @@ export function AccountHomePanel() {
           <p>רק מנהלי האתר יכולים לאשר חשבונות ולשייך תפקידים לארגונים ולפרויקטים.</p>
         </div>
         <div className="site-access-heading-actions">
-          <a className="button-secondary action-button secondary" href="/admin/applications">בקשות לקמפיינים</a>
-          <button id="new-account-button" className="button-secondary action-button secondary" type="button">אישור משתמש חדש</button>
+          <ButtonLink variant="secondary" href="/admin/applications">בקשות לקמפיינים</ButtonLink>
+          <Button id="new-account-button" variant="secondary">אישור משתמש חדש</Button>
         </div>
       </div>
       <div id="account-management-status" className="status-note text-small" aria-live="polite"></div>
@@ -57,14 +60,14 @@ export function AccountHomePanel() {
           <div id="managed-memberships-shell">
             <div className="public-panel-header">
               <h3>שיוכים ותפקידים</h3>
-              <button id="add-membership-button" className="button-ghost" type="button">הוספת שיוך</button>
+              <Button id="add-membership-button" variant="ghost">הוספת שיוך</Button>
             </div>
             <div id="managed-memberships" className="managed-memberships"></div>
             <p className="text-small text-muted">מנהל/ת ארגון מקבל/ת גישה לכל הפרויקטים בארגון. שאר התפקידים משויכים לפרויקט מסוים.</p>
           </div>
           <div className="login-actions">
-            <button id="save-managed-account" className="button-primary action-button" type="submit">שמירת משתמש והרשאות</button>
-            <button id="cancel-managed-account" className="button-ghost" type="button">ביטול</button>
+            <Button id="save-managed-account" type="submit">שמירת משתמש והרשאות</Button>
+            <Button id="cancel-managed-account" variant="ghost">ביטול</Button>
           </div>
         </form>
       </div>

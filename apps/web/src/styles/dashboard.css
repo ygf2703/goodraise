@@ -21,9 +21,10 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
-  --space-5: 24px;
-  --space-6: 32px;
-  --space-7: 48px;
+  --space-5: var(--site-card-padding);
+  --space-6: var(--site-panel-padding);
+  --space-7: var(--site-section-padding);
+  --space-8: 64px;
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 18px;
@@ -48,8 +49,7 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
   background-position: center, top left, top right, center top, center;
   background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
   padding: 0;
-  min-height: 100%;
-  min-height: 100vh;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -101,10 +101,11 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
   position: relative;
   z-index: 1;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-5);
   max-width: 1600px;
   margin: 0 auto;
-  padding: var(--space-4);
+  padding: var(--site-workspace-gutter);
   width: 100%;
   flex: 1 0 auto;
 }
@@ -117,6 +118,12 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
 #goodraise-root .comparison-shell {
   display: grid;
   gap: var(--space-5);
+}
+
+/* Wide campaign reports must not stretch sibling navigation beyond the viewport. */
+#goodraise-root .app-content {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 #goodraise-root .admin-session-bar {
@@ -133,7 +140,7 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
 }
 
 #goodraise-root.public-archive {
-  min-height: 100vh;
+  min-height: 0;
   background: #f5f9fc;
 }
 
@@ -609,11 +616,7 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
   flex-wrap: wrap;
 }
 
-#goodraise-root .nav-button,
-#goodraise-root .button-primary,
-#goodraise-root .button-secondary,
-#goodraise-root .button-ghost,
-#goodraise-root .action-button {
+#goodraise-root .nav-button {
   border-radius: 999px;
   border: 1px solid transparent;
   padding: 0.72rem 1.05rem;
@@ -656,33 +659,6 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
 
 #goodraise-root .nav-button.is-active::after {
   background: var(--accent-500);
-}
-
-#goodraise-root .button-primary,
-#goodraise-root .action-button,
-#goodraise-root .action-button.primary {
-  background: var(--accent-500);
-  color: var(--navy-950);
-  box-shadow: 0 10px 24px rgba(255, 214, 41, 0.24);
-}
-
-#goodraise-root .button-secondary,
-#goodraise-root .action-button.secondary {
-  background: var(--navy-950);
-  color: var(--white);
-  border-color: rgba(255, 255, 255, 0.14);
-}
-
-#goodraise-root .button-ghost {
-  background: transparent;
-  color: var(--navy-900);
-  border-color: rgba(17, 29, 74, 0.14);
-}
-
-#goodraise-root .app-topbar .button-ghost {
-  color: var(--white);
-  border-color: rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.05);
 }
 
 #goodraise-root .session-chip,
@@ -1712,10 +1688,6 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
 #goodraise-root .form-control:focus-visible,
 #goodraise-root .form-select:focus-visible,
 #goodraise-root .nav-button:focus-visible,
-#goodraise-root .button-primary:focus-visible,
-#goodraise-root .button-secondary:focus-visible,
-#goodraise-root .button-ghost:focus-visible,
-#goodraise-root .action-button:focus-visible,
 #goodraise-root .metric-toggle:focus-visible {
   outline: 2px solid var(--navy-950);
   outline-offset: 2px;
@@ -1914,7 +1886,7 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
 #goodraise-root .comparison-lists {
   display: grid;
   gap: var(--space-4);
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
 }
 
 #goodraise-root .bucket-row,
@@ -1963,7 +1935,6 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
 #goodraise-root .chart-surface {
   width: 100%;
   min-height: 320px;
-  overflow-x: auto;
   overflow-y: hidden;
   border-radius: var(--radius-lg);
   border: 1px solid rgba(17, 29, 74, 0.08);
@@ -1979,13 +1950,9 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
 }
 
 #goodraise-root .chart-surface > svg {
-  min-width: 100%;
-}
-
-/* Keep the ambassador summary lane readable; narrow screens scroll inside the chart. */
-#goodraise-root .chart-surface > svg.movement-matrix {
-  width: max(100%, 1180px);
-  min-width: 1180px;
+  /* Preserve readable labels and hit targets instead of scaling an entire
+     desktop chart down to a phone. The shared surface contains its scrolling. */
+  min-width: var(--chart-min-width, 100%);
 }
 
 #goodraise-root .metric-toolbar {
@@ -2099,12 +2066,13 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
 
 #goodraise-root .tooltip {
   position: absolute;
-  inset-inline-start: 0;
-  inset-block-start: 0;
-  transform: translate(-9999px, -9999px);
+  /* Coordinates are measured from the physical left edge, also in RTL.
+     Hidden tooltips stay in bounds instead of enlarging the scrollable page. */
+  left: 0;
+  top: 0;
   visibility: hidden;
   pointer-events: none;
-  max-width: 18rem;
+  max-width: min(18rem, 100%);
   padding: 0.75rem 0.85rem;
   border: 1px solid rgba(17, 29, 74, 0.14);
   border-radius: var(--radius-md);
@@ -2154,18 +2122,17 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
 
 #goodraise-root .tier-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: var(--space-4);
 }
 
 #goodraise-root .daily-winners-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: var(--space-4);
 }
 
 #goodraise-root .daily-winners-table-wrap {
-  overflow-x: auto;
   border: 1px solid rgba(17, 29, 74, 0.1);
   border-radius: var(--radius-lg);
   background: var(--white);
@@ -2478,7 +2445,6 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
 }
 
 #goodraise-root .table-wrap {
-  overflow: auto;
   border-radius: var(--radius-lg);
   border: 1px solid rgba(17, 29, 74, 0.12);
   background: rgba(255, 255, 255, 0.98);
@@ -2685,9 +2651,8 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
 #goodraise-root .password-toggle {
   position: absolute;
   inset-inline-end: var(--space-2);
-  inset-block-end: var(--space-2);
-  min-height: 38px;
-  padding: 0.45rem 0.8rem;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
 }
 
 #goodraise-root .login-message {
@@ -2792,18 +2757,6 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
   white-space: nowrap;
 }
 
-#goodraise-root .action-button:hover,
-#goodraise-root .button-primary:hover {
-  background: var(--accent-600);
-  transform: translateY(-1px);
-}
-
-#goodraise-root .button-secondary:hover,
-#goodraise-root .action-button.secondary:hover {
-  background: var(--navy-900);
-}
-
-#goodraise-root .button-ghost:hover,
 #goodraise-root .nav-button:hover {
   background: rgba(17, 29, 74, 0.08);
 }
@@ -2859,10 +2812,6 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
 }
 
 @media (max-width: 1024px) {
-  #goodraise-root .app-shell {
-    padding: var(--space-3);
-  }
-
   #goodraise-root .project-hero-grid,
   #goodraise-root .project-body-grid {
     grid-template-columns: 1fr;
@@ -2903,6 +2852,7 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
 
   #goodraise-root .place-card--1 {
     transform: none;
+    order: 0;
   }
 }
 
@@ -2963,7 +2913,9 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
   }
 
   #goodraise-root .session-chip,
-  #goodraise-root .hero-badge {
+  #goodraise-root .hero-badge,
+  #goodraise-root .status-chip,
+  #goodraise-root .prize-pill {
     white-space: normal;
   }
 
@@ -3029,10 +2981,6 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
 
 @media (prefers-reduced-motion: reduce) {
   #goodraise-root .page-shell,
-  #goodraise-root .action-button,
-  #goodraise-root .button-primary,
-  #goodraise-root .button-secondary,
-  #goodraise-root .button-ghost,
   #goodraise-root .metric-toggle,
   #goodraise-root .nav-button,
   #goodraise-root .app-card {
@@ -3041,15 +2989,106 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
   }
 }
 
+#goodraise-root .campaign-navigation {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-5);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-lg);
+  background: white;
+  box-shadow: var(--shadow-card);
+}
+
+#goodraise-root .campaign-navigation[hidden],
+#goodraise-root .campaign-navigation-links a[hidden] {
+  display: none;
+}
+
+#goodraise-root .campaign-navigation-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
+}
+
+#goodraise-root .campaign-navigation-heading > div {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+#goodraise-root .campaign-navigation-label {
+  color: var(--graphite);
+  font-size: 0.875rem;
+}
+
+#goodraise-root [data-campaign-name] {
+  color: var(--navy-950);
+  font-size: clamp(1.2rem, 3vw, 1.6rem);
+  overflow-wrap: anywhere;
+}
+
+#goodraise-root .campaign-navigation-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  color: var(--gr-action-ink);
+  font-weight: 700;
+  text-underline-offset: 4px;
+}
+
+#goodraise-root .campaign-navigation-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  border-top: 1px solid var(--border-light);
+  padding-top: var(--space-3);
+}
+
+#goodraise-root .campaign-navigation-links a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--navy-950);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+#goodraise-root .campaign-navigation-links a:hover {
+  background: var(--gr-action-hover-surface);
+}
+
+#goodraise-root .campaign-navigation-links a.is-active {
+  color: var(--gr-action-ink);
+  background: var(--gr-action-hover-surface);
+  border-color: currentColor;
+}
+
+#goodraise-root .campaign-navigation a:focus-visible,
+#goodraise-root .account-project-card:focus-visible {
+  outline: 3px solid var(--gr-action-focus);
+  outline-offset: 3px;
+}
+
 #goodraise-root .account-home {
   display: grid;
   gap: var(--space-6);
+  width: 100%;
   max-width: 1180px;
   margin: 0 auto;
   padding: var(--space-7) var(--space-5) var(--space-8);
 }
 
-#goodraise-root .account-home[hidden] {
+#goodraise-root .account-home[hidden],
+#goodraise-root .account-project-section[hidden],
+#goodraise-root .site-access-management[hidden] {
   display: none;
 }
 
@@ -3125,6 +3164,12 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
   background: rgba(255, 214, 41, 0.24);
   font-size: 0.82rem;
   font-weight: 800;
+}
+
+#goodraise-root .account-project-action {
+  justify-self: start;
+  align-self: end;
+  margin-top: var(--space-3);
 }
 
 #goodraise-root .account-project-role {
@@ -3228,6 +3273,28 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
 }
 
 @media (max-width: 560px) {
+  #goodraise-root .admin-tabbar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  #goodraise-root .admin-tab-button {
+    padding: 0.7rem 0.5rem;
+  }
+
+  #goodraise-root .winner-item {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  #goodraise-root .winner-rank {
+    grid-row: span 2;
+  }
+
+  #goodraise-root .winner-amount {
+    grid-column: 2;
+  }
+
   #goodraise-root .account-home {
     padding-inline: var(--space-3);
   }
@@ -3256,7 +3323,7 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
   --application-yellow: #ffd629;
   --application-border: #dce5ed;
   --application-muted: #566b80;
-  min-height: 100vh;
+  min-height: 0;
   color: #25384b;
   background:
     radial-gradient(circle at 12% 8%, rgba(255, 214, 41, 0.2), transparent 25rem),
@@ -3275,7 +3342,7 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
   display: none !important;
 }
 
-#goodraise-application-root button,
+#goodraise-application-root button:not(.gr-button),
 #goodraise-application-root input,
 #goodraise-application-root select,
 #goodraise-application-root textarea {
@@ -3285,14 +3352,14 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
 #goodraise-application-root .application-page-main,
 #goodraise-application-root .application-verification-page,
 #goodraise-application-root .admin-applications-main {
-  width: min(1000px, calc(100% - 40px));
+  width: min(1000px, calc(100% - 2 * var(--site-gutter)));
   margin-inline: auto;
   padding: 64px 0 96px;
   flex: 1 0 auto;
 }
 
-#goodraise-root :where(a, button, input, select, textarea):focus-visible,
-#goodraise-application-root :where(a, button, input, select, textarea):focus-visible {
+#goodraise-root :where(a, button, input, select, textarea):focus-visible:not(:where(.gr-button, .button-primary, .button-secondary, .button-ghost, .action-button)),
+#goodraise-application-root :where(a, button, input, select, textarea):focus-visible:not(.gr-button) {
   outline: 3px solid #075eb5;
   outline-offset: 4px;
 }
@@ -3482,7 +3549,7 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
 
 #goodraise-application-root .application-consent a,
 #goodraise-application-root .application-secondary-link,
-#goodraise-application-root .admin-application-card a {
+#goodraise-application-root .admin-application-card a:not(.gr-button) {
   color: var(--application-blue);
 }
 
@@ -3496,24 +3563,7 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
 
 #goodraise-application-root .application-submit {
   justify-self: center;
-  min-height: 52px;
   margin-top: 22px;
-  padding: 11px 30px;
-  border: 0;
-  border-radius: 8px;
-  color: #fff;
-  background: var(--application-blue);
-  font-weight: 800;
-  cursor: pointer;
-}
-
-#goodraise-application-root .application-submit:hover:not(:disabled) {
-  background: var(--application-blue-dark);
-}
-
-#goodraise-application-root .application-submit:disabled {
-  opacity: 0.55;
-  cursor: wait;
 }
 
 #goodraise-application-root .application-form-message {
@@ -3585,7 +3635,7 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
 }
 
 #goodraise-application-root .admin-applications-main {
-  width: min(1180px, calc(100% - 40px));
+  width: min(1180px, calc(100% - 2 * var(--site-gutter)));
 }
 
 #goodraise-application-root .admin-applications-heading {
@@ -3602,13 +3652,6 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
 
 #goodraise-application-root .admin-applications-heading > a {
   flex-shrink: 0;
-  padding: 10px 16px;
-  border: 1px solid var(--application-border);
-  border-radius: 8px;
-  color: var(--application-navy);
-  background: #fff;
-  text-decoration: none;
-  font-weight: 700;
 }
 
 #goodraise-application-root .admin-application-filters {
@@ -3807,6 +3850,9 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
 }
 
 #goodraise-application-root .admin-application-review {
+  min-inline-size: 0;
+  margin: 0;
+  border: 0;
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 18px;
@@ -3824,26 +3870,6 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
   display: grid;
   grid-template-columns: minmax(220px, 0.7fr) minmax(280px, 1.3fr);
   gap: 14px;
-}
-
-#goodraise-application-root .admin-application-review button {
-  min-height: 46px;
-  padding: 9px 17px;
-  border-radius: 8px;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-#goodraise-application-root .admin-application-review .approve {
-  border: 1px solid var(--application-blue);
-  color: #fff;
-  background: var(--application-blue);
-}
-
-#goodraise-application-root .admin-application-review .reject {
-  border: 1px solid #bd4b4b;
-  color: #9b3030;
-  background: #fff;
 }
 
 #goodraise-application-root .admin-application-decision {
@@ -3913,7 +3939,6 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
   #goodraise-application-root .application-page-main,
   #goodraise-application-root .application-verification-page,
   #goodraise-application-root .admin-applications-main {
-    width: min(100% - 24px, 1000px);
     padding: 28px 0 64px;
   }
 
