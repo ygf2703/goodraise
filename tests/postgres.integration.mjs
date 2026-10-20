@@ -40,7 +40,7 @@ try {
   client = database.getPgClient('goodraise_test');
   await client.connect();
   const migrations = await client.query('SELECT name FROM goodraise.schema_migrations');
-  assert.equal(migrations.rowCount, 7);
+  assert.equal(migrations.rowCount, 8);
   const adminCredentials = await verifySiteAdminMigration({ client, run, directory });
   await verifyEmailNormalizationMigration(client);
   const repo = await import('../backend/services/campaign-repositories.mjs');
