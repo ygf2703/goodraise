@@ -157,6 +157,30 @@ function normalizeApplicationInput(raw = {}) {
     externalProviderStatus,
     externalProviderUrl: providerUrl,
     consentAcceptedAt: isoNow(),
+    nonprofitComplianceAcknowledged: raw.nonprofitComplianceAcknowledged === true,
+  };
+}
+
+function nonprofitSubmissionCompliance(verification) {
+  if (verification?.registry?.status !== "verified") {
+    return {
+      code: "nonprofit_not_registered",
+      message: "מספר העמותה לא נמצא כעמותה רשומה במאגר משרד המשפטים. לא ניתן להמשיך לפתיחת קמפיין.",
+    };
+  }
+
+  const missingProperManagement = verification?.properManagement?.status !== "verified";
+  const missingSection46 = verification?.section46?.status !== "confirmed";
+  if (!missingProperManagement && !missingSection46) return null;
+
+  const notices = [];
+  if (missingProperManagement) notices.push("לעמותה אין אישור ניהול תקין");
+  if (missingSection46) notices.push("לא נמצא אישור סעיף 46 תקף");
+  return {
+    code: "nonprofit_compliance_acknowledgement_required",
+    message: `${notices.join(" ו-")}. הקבלות אינן מזכות במס עד לאימות רשמי של האישורים.`,
+    acknowledgementRequired: true,
+    acknowledgementLabel: "אני, מנהל/ת הקמפיין, מאשר/ת שהבנתי שהקבלות אינן מזכות במס עד לאימות רשמי של האישורים.",
   };
 }
 
@@ -254,7 +278,7 @@ async function saveLocalApplication(application) {
   return normalized;
 }
 
-async function createOrRefreshApplication(input, verification) {
+async function createOrRefreshApplication(input, verification, organizationVerification = {}) {
   await ensureApplicationSchema();
   if (!hasDatabase()) {
     const items = await getApplicationStore().listJSON("application:");
@@ -280,7 +304,7 @@ async function createOrRefreshApplication(input, verification) {
       approvedOrganizationId: "",
       approvedCampaignId: "",
       reviewedAt: "",
-      organizationVerification: {},
+      organizationVerification,
       createdAt: reusable?.createdAt || now,
       updatedAt: now,
     });
@@ -313,14 +337,14 @@ async function createOrRefreshApplication(input, verification) {
           category = $6, purpose = $7, story = $8, target_amount = $9,
           public_links = $10::jsonb, external_provider_status = $11,
           external_provider_url = $12, consent_accepted_at = $13,
-          email_verification_token_hash = $14, email_verification_expires_at = $15,
-          notification_error = '', updated_at = NOW()
-        WHERE id = $16::uuid
+          organization_verification = $14::jsonb, email_verification_token_hash = $15,
+          email_verification_expires_at = $16, notification_error = '', updated_at = NOW()
+        WHERE id = $17::uuid
         RETURNING *
       `, [input.applicantName, input.applicantPhone, input.organizationName, input.organizationType,
         input.organizationRegistrationNumber, input.category, input.purpose, input.story, input.targetAmount,
         JSON.stringify(input.publicLinks), input.externalProviderStatus, input.externalProviderUrl,
-        input.consentAcceptedAt, verification.tokenHash, verification.expiresAt, reusable.rows[0].id]);
+        input.consentAcceptedAt, JSON.stringify(organizationVerification), verification.tokenHash, verification.expiresAt, reusable.rows[0].id]);
     } else {
       eventType = "application_created";
       result = await client.query(`
@@ -329,16 +353,16 @@ async function createOrRefreshApplication(input, verification) {
           organization_name, organization_type, organization_registration_number,
           campaign_name, category, purpose, story, target_amount, currency_code,
           public_links, external_provider_status, external_provider_url,
-          consent_accepted_at, email_verification_token_hash, email_verification_expires_at
+          consent_accepted_at, organization_verification, email_verification_token_hash, email_verification_expires_at
         ) VALUES (
           $1::uuid, $2, 'pending_email_verification', $3, $4, $5, $6, $7, $8,
-          $9, $10, $11, $12, $13, 'ILS', $14::jsonb, $15, $16, $17, $18, $19
+          $9, $10, $11, $12, $13, 'ILS', $14::jsonb, $15, $16, $17, $18, $19, $20
         ) RETURNING *
       `, [randomUUID(), referenceCode(), input.applicantName, input.applicantEmail, input.applicantPhone,
         input.organizationName, input.organizationType, input.organizationRegistrationNumber,
         input.campaignName, input.category, input.purpose, input.story, input.targetAmount,
         JSON.stringify(input.publicLinks), input.externalProviderStatus, input.externalProviderUrl,
-        input.consentAcceptedAt, verification.tokenHash, verification.expiresAt]);
+        input.consentAcceptedAt, JSON.stringify(organizationVerification), verification.tokenHash, verification.expiresAt]);
     }
     await client.query(`
       INSERT INTO goodraise.campaign_application_events (id, application_id, event_type, actor_email)
@@ -385,8 +409,29 @@ export async function submitCampaignApplication(request, raw = {}) {
   try {
     const input = normalizeApplicationInput(raw);
     await enforceSubmissionRateLimit(request, input.applicantEmail);
+    let organizationVerification = {};
+    if (input.organizationType === "nonprofit") {
+      const official = await verifyOrganizationAgainstOfficialRegistry(input.organizationRegistrationNumber);
+      const compliance = nonprofitSubmissionCompliance(official);
+      if (compliance?.code === "nonprofit_not_registered") {
+        return jsonResponse(422, { submitted: false, ...compliance });
+      }
+      if (compliance && !input.nonprofitComplianceAcknowledged) {
+        return jsonResponse(422, { submitted: false, compliance, message: compliance.message });
+      }
+      organizationVerification = compliance
+        ? {
+            ...official,
+            campaignManagerAcknowledgement: {
+              acknowledgedAt: isoNow(),
+              applicantEmail: input.applicantEmail,
+              message: compliance.message,
+            },
+          }
+        : official;
+    }
     const verification = verificationMaterial();
-    const application = await createOrRefreshApplication(input, verification);
+    const application = await createOrRefreshApplication(input, verification, organizationVerification);
     const verificationUrl = `${getPublicBaseUrl(request.url)}/start/verify?token=${encodeURIComponent(verification.token)}`;
     const message = verificationEmail(application, verificationUrl);
     try {

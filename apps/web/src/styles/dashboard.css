@@ -39,15 +39,7 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
   color: var(--graphite);
   font-family: "Assistant", Arial, sans-serif;
   font-size: var(--font-size-base);
-  background:
-    linear-gradient(180deg, rgba(246, 247, 250, 0.84), rgba(246, 247, 250, 0.96)),
-    radial-gradient(circle at top left, rgba(255, 214, 41, 0.16), transparent 24rem),
-    radial-gradient(circle at top right, rgba(17, 29, 74, 0.07), transparent 28rem),
-    var(--dashboard-backdrop),
-    linear-gradient(180deg, rgba(17, 29, 74, 0.05), var(--off-white) 18%);
-  background-size: auto, auto, auto, cover, auto;
-  background-position: center, top left, top right, center top, center;
-  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+  background: var(--off-white);
   padding: 0;
   min-height: 0;
   display: flex;
@@ -60,11 +52,11 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background-image: var(--brand-pattern-campaign), var(--brand-pattern-organization);
-  background-size: 160px 160px, 128px 128px;
-  background-position: 3rem 8rem, 10rem 15rem;
-  background-repeat: repeat;
-  opacity: 0.03;
+  background-image: var(--brand-pattern-campaign);
+  background-size: min(72vw, 760px) auto;
+  background-position: center 12rem;
+  background-repeat: no-repeat;
+  opacity: 0.045;
 }
 
 #goodraise-root,
@@ -987,6 +979,23 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
   font-size: clamp(1.02rem, 1.5vw, 1.22rem);
   line-height: 1.9;
   color: rgba(255, 255, 255, 0.92);
+}
+
+#goodraise-root .project-match-banner {
+  display: grid;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 12px 16px;
+  border: 1px solid rgba(255, 214, 41, 0.7);
+  border-radius: var(--radius-md);
+  background: rgba(255, 214, 41, 0.13);
+  color: var(--white);
+  line-height: 1.55;
+}
+
+#goodraise-root .project-match-banner strong {
+  color: var(--campaign-page-accent);
 }
 
 #goodraise-root .project-hero-actions,

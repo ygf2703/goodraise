@@ -19,6 +19,7 @@ import {
   getAdminCampaignConfig,
   getOrganizationCampaignList,
   saveAdminCampaignConfig,
+  verifyCampaignOrganization,
 } from "./services/campaign-store.mjs";
 import {
   decideCampaignApplication,
@@ -501,6 +502,12 @@ export default async (request) => {
   if (scopedCampaign && ["POST", "PUT"].includes(request.method)) {
     const payload = await readRequestPayload(request);
     return saveAdminCampaignConfig(request, payload.config || {}, scopedCampaign);
+  }
+
+  const scopedOrganizationVerification = matchScopedCampaignRoute(pathname, "/organization-verification");
+  if (scopedOrganizationVerification && request.method === "POST") {
+    const payload = await readRequestPayload(request);
+    return verifyCampaignOrganization(request, payload, scopedOrganizationVerification);
   }
 
   const orgCampaigns = matchOrganizationRoute(pathname, "/campaigns");

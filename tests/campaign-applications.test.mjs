@@ -18,6 +18,16 @@ test("public application is verified before admin review and approval creates sc
     process.env.GOODRAISE_MANAGER_EMAILS = '[{"email":"site-admin@example.org","role":"platform_admin"}]';
     process.env.GOODRAISE_EMAIL_MODE = "outbox";
     process.env.GOODRAISE_PUBLIC_URL = "http://localhost";
+    globalThis.fetch = async (url) => {
+      const registrationNumber = JSON.parse(new URL(url).searchParams.get("filters") || "{}")["מספר עמותה"];
+      const resourceId = new URL(url).searchParams.get("resource_id");
+      const records = registrationNumber === "580000001"
+        ? resourceId === "be5b7935-3922-45d4-9638-08871b17ec95"
+          ? [{ "שם עמותה בעברית": "Test Community", "סטטוס עמותה": "רשומה" }]
+          : [{ "האם יש אישור": "נחתם אישור", "שנת האישור": 2026 }]
+        : [];
+      return new Response(JSON.stringify({ success: true, result: { records } }), { status: 200, headers: { "content-type": "application/json" } });
+    };
     const { handleRequest } = await import("../backend/app.ts");
     const call = async (path, { method = "GET", body, cookie = "" } = {}) => {
       const response = await handleRequest(new Request(`http://localhost${path}`, {
@@ -45,7 +55,22 @@ test("public application is verified before admin review and approval creates sc
       externalProviderUrl: "",
       consentAccepted: true,
     };
-    const submitted = await call("/api/applications", { method: "POST", body: applicationInput });
+    const missingRegistration = await call("/api/applications", {
+      method: "POST",
+      body: { ...applicationInput, applicantEmail: "missing@example.org", organizationRegistrationNumber: "580999999" },
+    });
+    assert.equal(missingRegistration.response.status, 422);
+    assert.equal(missingRegistration.payload.code, "nonprofit_not_registered");
+
+    const acknowledgementRequired = await call("/api/applications", { method: "POST", body: applicationInput });
+    assert.equal(acknowledgementRequired.response.status, 422);
+    assert.equal(acknowledgementRequired.payload.compliance.acknowledgementRequired, true);
+    assert.match(acknowledgementRequired.payload.message, /אישור סעיף 46/);
+
+    const submitted = await call("/api/applications", {
+      method: "POST",
+      body: { ...applicationInput, nonprofitComplianceAcknowledged: true },
+    });
     assert.equal(submitted.response.status, 201);
     assert.equal(submitted.payload.submitted, true);
     assert.match(submitted.payload.referenceCode, /^GR-[A-F0-9]{10}$/);
@@ -79,13 +104,6 @@ test("public application is verified before admin review and approval creates sc
     });
     assert.equal(blockedBeforeVerification.response.status, 409);
 
-    globalThis.fetch = async (url) => {
-      const resourceId = new URL(url).searchParams.get("resource_id");
-      const records = resourceId === "be5b7935-3922-45d4-9638-08871b17ec95"
-        ? [{ "שם עמותה בעברית": "Test Community", "סטטוס עמותה": "רשומה" }]
-        : [{ "האם יש אישור": "נחתם אישור", "שנת האישור": 2026 }];
-      return new Response(JSON.stringify({ success: true, result: { records } }), { status: 200, headers: { "content-type": "application/json" } });
-    };
     const registryCheck = await call(`/api/admin/applications/${queue.payload.applications[0].id}/organization-verification/refresh`, {
       method: "POST", cookie: adminCookie,
     });

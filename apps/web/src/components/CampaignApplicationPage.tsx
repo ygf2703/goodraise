@@ -8,6 +8,10 @@ interface SubmissionResponse {
   referenceCode?: string;
   developmentVerificationUrl?: string;
   message?: string;
+  compliance?: {
+    acknowledgementRequired?: boolean;
+    acknowledgementLabel?: string;
+  };
 }
 
 const categories = [
@@ -27,6 +31,8 @@ export function CampaignApplicationPage() {
   const [referenceCode, setReferenceCode] = useState("");
   const [verificationUrl, setVerificationUrl] = useState("");
   const [providerStatus, setProviderStatus] = useState("not_sure");
+  const [nonprofitAcknowledgementRequired, setNonprofitAcknowledgementRequired] = useState(false);
+  const [nonprofitAcknowledgementLabel, setNonprofitAcknowledgementLabel] = useState("");
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -53,9 +59,14 @@ export function CampaignApplicationPage() {
           externalProviderStatus: form.get("externalProviderStatus"),
           externalProviderUrl: form.get("externalProviderUrl"),
           consentAccepted: form.get("consentAccepted") === "on",
+          nonprofitComplianceAcknowledged: form.get("nonprofitComplianceAcknowledged") === "on",
           companyWebsite: form.get("companyWebsite"),
         },
       });
+      if (payload.compliance?.acknowledgementRequired) {
+        setNonprofitAcknowledgementRequired(true);
+        setNonprofitAcknowledgementLabel(payload.compliance.acknowledgementLabel || "אני מאשר/ת שהבנתי את תנאי העמותה.");
+      }
       setMessage(payload.message || (response.ok ? "הבקשה נשמרה." : "שמירת הבקשה נכשלה."));
       setReferenceCode(payload.referenceCode || "");
       setVerificationUrl(payload.developmentVerificationUrl || "");
@@ -122,7 +133,7 @@ export function CampaignApplicationPage() {
                 <option value="other">אחר</option>
               </select>
             </label>
-            <label>מספר רישום <small>אם קיים</small>
+            <label>מספר רישום <small>חובה לעמותה או מלכ״ר</small>
               <input name="organizationRegistrationNumber" maxLength={80} dir="ltr" />
             </label>
           </div>
@@ -179,6 +190,10 @@ export function CampaignApplicationPage() {
           <input name="consentAccepted" type="checkbox" required />
           <span>אני מאשר/ת שהפרטים נכונים ושצוות GoodRaise יוכל ליצור איתי קשר בנוגע לבקשה. קראתי את <a href="/privacy" target="_blank">מדיניות הפרטיות</a>.</span>
         </label>
+        {nonprofitAcknowledgementRequired && <label className="application-consent">
+          <input name="nonprofitComplianceAcknowledged" type="checkbox" required />
+          <span>{nonprofitAcknowledgementLabel}</span>
+        </label>}
         <div className={`application-form-message${status === "error" ? " is-error" : ""}`} role="status">{message}</div>
         <Button className="application-submit" size="lg" type="submit" busy={status === "submitting"}>
           {status === "submitting" ? "שולחים…" : "שליחת הבקשה לאישור"}

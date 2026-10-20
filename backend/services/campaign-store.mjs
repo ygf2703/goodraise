@@ -29,6 +29,11 @@ import {
   publishCompletedCampaignSnapshot,
   unpublishCompletedCampaignSnapshot,
 } from "./public-campaign-archive.mjs";
+import {
+  OrganizationVerificationError,
+  normalizeRegistrationNumber,
+  verifyOrganizationAgainstOfficialRegistry,
+} from "./organization-verification.mjs";
 
 function cloneJson(value) {
   return JSON.parse(JSON.stringify(value ?? null));
@@ -127,6 +132,7 @@ function buildRegistryFromContexts(contexts, activeCampaignId) {
   const campaigns = contexts.map((context) => {
     const config = cloneJson(context.config || {});
     config.organization = {
+      ...(config.organization || {}),
       id: context.organization.id,
       slug: context.organization.slug,
       name: context.organization.name,
@@ -505,6 +511,18 @@ export async function saveAdminCampaignConfig(request, rawConfig, scope = {}) {
   const targetEntry = campaigns.find((item) => String(item?.id || "").trim() === activeCampaignId) || campaigns[0] || null;
   let snapshot = targetEntry?.config && typeof targetEntry.config === "object" ? cloneJson(targetEntry.config) : cloneJson(candidate);
   const existingConfig = await getCampaignConfig(access.organization.id, access.campaign.id);
+  // Verification is an official-server result. Never accept a status supplied
+  // by the browser when the rest of the campaign draft is saved.
+  const existingRegistrationNumber = normalizeRegistrationNumber(existingConfig?.organization?.registrationNumber);
+  const requestedRegistrationNumber = normalizeRegistrationNumber(snapshot?.organization?.registrationNumber);
+  if (existingRegistrationNumber && existingRegistrationNumber === requestedRegistrationNumber) {
+    snapshot.organization = {
+      ...(snapshot.organization || {}),
+      verification: cloneJson(existingConfig.organization.verification || {}),
+    };
+  } else if (snapshot.organization && typeof snapshot.organization === "object") {
+    delete snapshot.organization.verification;
+  }
   const existingMode = String(existingConfig?.basics?.fundraisingMode || "ambassadors").trim().toLowerCase() === "rewards" ? "rewards" : "ambassadors";
   const requestedMode = String(snapshot?.basics?.fundraisingMode || "ambassadors").trim().toLowerCase() === "rewards" ? "rewards" : "ambassadors";
   if (existingMode !== requestedMode) {
@@ -567,5 +585,70 @@ export async function saveAdminCampaignConfig(request, rawConfig, scope = {}) {
     updatedBy: saved.config.meta?.lastSavedBy || access.auth.email,
     saved: true,
     message: "הגדרות הקמפיין נשמרו בשרת.",
+  });
+}
+
+export async function verifyCampaignOrganization(request, input = {}, scope = {}) {
+  await ensureMultiTenantMigration();
+  const access = await resolveScopedAccess(request, {
+    action: "campaign_update",
+    organizationId: scope.organizationId,
+    campaignId: scope.campaignId,
+    unauthorizedMessage: "נדרשת התחברות מנהל כדי לאמת עמותה.",
+  });
+  if (access.error) return access.error;
+  if (!access.auth || !access.campaign) {
+    return jsonResponse(403, { message: "אין הרשאה מספקת לאימות העמותה." });
+  }
+  if (["viewer", "analyst"].includes(normalizeRole(access.auth.role, ROLE_VIEWER))) {
+    return jsonResponse(403, { message: "אין הרשאת כתיבה לקמפיין המבוקש." });
+  }
+
+  const organizationName = String(input.organizationName || "").trim().slice(0, 200);
+  const registrationNumber = normalizeRegistrationNumber(input.registrationNumber);
+  if (!organizationName) {
+    return jsonResponse(400, { message: "יש להזין את שם העמותה לפני הבדיקה." });
+  }
+
+  let verification;
+  try {
+    verification = await verifyOrganizationAgainstOfficialRegistry(registrationNumber);
+  } catch (error) {
+    const status = error instanceof OrganizationVerificationError ? error.status : 500;
+    return jsonResponse(status, { message: error?.message || "בדיקת העמותה נכשלה." });
+  }
+
+  const existingConfig = (await getCampaignConfig(access.organization.id, access.campaign.id)) || {};
+  const snapshot = cloneJson(existingConfig);
+  snapshot.basics = {
+    ...(snapshot.basics || {}),
+    organizationName,
+    organizationId: access.organization.id,
+  };
+  snapshot.organization = {
+    ...(snapshot.organization || {}),
+    id: access.organization.id,
+    slug: access.organization.slug,
+    name: organizationName,
+    registrationNumber,
+    verification,
+  };
+  const savedConfig = await saveCampaignConfig(access.organization.id, access.campaign.id, snapshot, access.auth.email);
+  await appendAuditEvent({
+    user: access.auth.email,
+    role: access.auth.role,
+    organizationId: access.organization.id,
+    campaignId: access.campaign.id,
+    action: "organization_verification",
+    outcome: "success",
+    detail: { registrationNumber, registryStatus: verification.registry?.status, properManagementStatus: verification.properManagement?.status },
+  });
+  const registry = await buildAccessibleRegistry({ ...access, campaign: access.campaign }, access.campaign.id);
+  return jsonResponse(200, {
+    config: registry,
+    verification,
+    updatedAt: savedConfig.meta?.lastSavedAt || "",
+    updatedBy: savedConfig.meta?.lastSavedBy || access.auth.email,
+    message: "בדיקת העמותה הושלמה מול מאגרי משרד המשפטים.",
   });
 }

@@ -70,3 +70,38 @@ test("campaign prize settings persist and display a sprint prize separately from
   assert.match(template, /פרס הספרינט/);
   assert.match(template, /העלאת קובץ פרסים אינה מוחקת אותו/);
 });
+
+test("campaign marketing keeps matching terms separate from manual matching entries and generates shareable copy", async () => {
+  const template = await readFile(new URL("../apps/web/src/compat/dashboard-controller.js", import.meta.url), "utf8");
+  assert.match(template, /matchingEnabled: false/);
+  assert.match(template, /matchingDurationMinutes: 60/);
+  assert.match(template, /marketing: cloneSerializable\(builder\.marketing\)/);
+  assert.match(template, /data-builder-action="start-matching-countdown"/);
+  assert.match(template, /data-matching-countdown/);
+  assert.match(template, /function getCampaignMarketingCopy\(/);
+  assert.match(template, /WhatsApp —/);
+  assert.match(template, /ציטוט להודעה לעיתונות/);
+  assert.match(template, /פרטי קמפיין/);
+  assert.match(template, /הודעה לעיתונות — תבנית מלאה/);
+  assert.match(template, /data-builder-action="copy-marketing-copy"/);
+  assert.match(template, /project-match-banner/);
+});
+
+test("campaign organization verification gives the manager a clear official-registry result", async () => {
+  const template = await readFile(new URL("../apps/web/src/compat/dashboard-controller.js", import.meta.url), "utf8");
+  assert.match(template, /data-builder-action="verify-organization"/);
+  assert.match(template, /בודק מול משרד המשפטים/);
+  assert.match(template, /לא נמצאה עמותה רשומה עם מספר זה/);
+  assert.match(template, /לעמותה אין אישור ניהול תקין/);
+  assert.match(template, /סעיף 46 אינו זמין לאימות אוטומטי/);
+  assert.match(template, /\.\.\.\(item\.config\.organization \|\| \{\}\)/);
+});
+
+test("direct donation campaigns keep the designed public page without ambassadors or rewards", async () => {
+  const template = await readFile(new URL("../apps/web/src/compat/dashboard-controller.js", import.meta.url), "utf8");
+  assert.match(template, /"donation_page"/);
+  assert.match(template, /עמוד תרומה ישיר/);
+  assert.match(template, /סכום קבוע או סכום ידני/);
+  assert.match(template, /rewardsMode \|\| directDonationMode \? "" : `<label class="form-label">/);
+  assert.match(template, /settings\.showRecurring && !rewardsMode && !directDonationMode/);
+});
