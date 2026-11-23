@@ -1312,27 +1312,13 @@ export async function getRuntimeHealth() {
   const summaries = await listCampaignSummaries();
   const migration = await ensureMultiTenantMigration();
   const liveCampaigns = summaries.filter((item) => item.status === "live").length;
+  // Public endpoint: expose only liveness. Store reads above still fail the request if persistence is unhealthy.
+  void [sessions, managers, summaries, liveCampaigns, migration];
   return {
     ok: true,
     service: "goodraise-multi-tenant-auth",
-    application: {
-      status: "ok",
-      runtime: process.env.NETLIFY || process.env.NETLIFY_LOCAL ? "netlify" : "local",
-      persistenceBackend: usesPostgresAuthStore() ? "postgresql" : "platform-store",
-      googleSheetsServiceAccountConfigured: Boolean(String(process.env.GOODRAISE_GOOGLE_SERVICE_ACCOUNT_JSON || "").trim()),
-    },
-    persistence: {
-      status: "ok",
-      managerSeedCount: managers.length,
-      activeSessionCount: sessions.length,
-      campaignCount: summaries.length,
-      liveCampaignCount: liveCampaigns,
-      organizationCount: new Set(summaries.map((item) => item.organizationId)).size,
-    },
-    migration,
     time: {
       checkedAt: isoNow(),
-      sessionDurationHours: SESSION_DURATION_HOURS,
     },
   };
 }
