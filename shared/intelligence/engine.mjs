@@ -279,6 +279,21 @@ export function createGoodRaiseIntelligence(deps) {
     const inactiveAmbassadors = ambassadors.filter((item) => item.status === "לא פעיל").length;
     const attentionAmbassadors = ambassadors.filter((item) => item.status === "דורש טיפול").length;
     const todayGap = dailyGoal > 0 ? dailyGoal - velocity.today.amount : 0;
+    const donationCount = rows.filter((row) => row.status === "success").length;
+    // A numeric score from zero/few donations is noise (it used to show 61/100
+    // with no donations at all). Report insufficient data instead.
+    if (donationCount < 5 || total <= 0) {
+      return {
+        score: null,
+        label: "אין מספיק נתונים",
+        hasEnoughData: false,
+        donationCount,
+        paceGap,
+        failedRate,
+        todayGap,
+        reasons: [{ tone: "neutral", text: "ציון הבריאות יוצג לאחר שיירשמו לפחות 5 תרומות ששולמו." }],
+      };
+    }
 
     let score = 100;
     const reasons = [];
@@ -330,6 +345,8 @@ export function createGoodRaiseIntelligence(deps) {
     return {
       score,
       label,
+      hasEnoughData: true,
+      donationCount,
       paceGap,
       failedRate,
       todayGap,

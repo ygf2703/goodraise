@@ -90,16 +90,29 @@ test("GoodRaise intelligence engine returns explainable health, forecast, priori
   const fingerprint = engine.buildFingerprint(rows, context);
 
   assert.ok(health.score >= 0 && health.score <= 100);
-  assert.ok(["Excellent", "Healthy", "Needs Attention", "At Risk", "Critical"].includes(health.label));
+  assert.ok(["מצוין", "בריא", "דורש טיפול", "בסיכון", "קריטי"].includes(health.label));
   assert.ok(Array.isArray(health.reasons) && health.reasons.length > 0);
   assert.ok(Number.isFinite(forecast.projectedFinal));
   assert.ok(["low", "medium", "high"].includes(forecast.confidence));
   assert.equal(ambassadors.length, 4);
-  assert.ok(ambassadors.some((item) => item.ambassador === "יעל" && item.status === "Inactive"));
+  assert.ok(ambassadors.some((item) => item.ambassador === "יעל" && item.status === "לא פעיל"));
   assert.ok(priorities.length > 0);
   assert.ok(priorities[0].reason);
   assert.ok(attention.length > 0);
   assert.ok(fingerprint.ambassadorCount === 4);
+  assert.equal(health.hasEnoughData, true);
+});
+
+test("health score reports insufficient data instead of a number with no donations", async () => {
+  const createEngine = await loadEngineFactory();
+  const engine = createEngine({ groupBy, sumAmount, buildLeaderboard });
+  const empty = engine.buildHealthModel([], buildContext());
+  assert.equal(empty.score, null);
+  assert.equal(empty.hasEnoughData, false);
+  assert.equal(empty.label, "אין מספיק נתונים");
+  const few = engine.buildHealthModel(buildRows().slice(0, 2), buildContext());
+  assert.equal(few.score, null);
+  assert.equal(few.hasEnoughData, false);
 });
 
 test("GoodRaise intelligence engine fails fast when campaign scope is missing", async () => {

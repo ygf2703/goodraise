@@ -23,6 +23,9 @@ export interface AccessibleCampaign {
   target?: number;
   currency?: string;
   raised?: number;
+  targetPercent?: number;
+  rowCount?: number;
+  lastUpdated?: string;
   updatedAt?: string;
   accessRole?: AccountMembership["role"] | "platform_admin";
   fundraisingMode?: string;
@@ -91,6 +94,14 @@ function projectHref(campaign: AccessibleCampaign) {
   return `${path}?${query}`;
 }
 
+function formatCampaignMoney(value: number, currency?: string) {
+  try {
+    return new Intl.NumberFormat("he-IL", { style: "currency", currency: currency || "ILS", maximumFractionDigits: 0 }).format(value);
+  } catch {
+    return `${value.toLocaleString("he-IL")} ₪`;
+  }
+}
+
 function appendProjectCard(container: HTMLElement, campaign: AccessibleCampaign) {
   const link = document.createElement("a");
   link.className = "account-project-card";
@@ -114,7 +125,26 @@ function appendProjectCard(container: HTMLElement, campaign: AccessibleCampaign)
   const mode = document.createElement("span");
   mode.className = "account-project-role";
   if (modeLabel) mode.textContent = modeLabel;
-  link.append(status, title, organization, ...(modeLabel ? [mode] : []), role, action);
+  // Metrics only from fields the backend summary already sends
+  // (buildCampaignSummary: raised/target/targetPercent/rowCount/lastUpdated).
+  const metrics = document.createElement("span");
+  metrics.className = "account-project-metrics";
+  const metricParts: string[] = [];
+  if (typeof campaign.raised === "number") {
+    metricParts.push(typeof campaign.target === "number" && campaign.target > 0
+      ? `גויס ${formatCampaignMoney(campaign.raised, campaign.currency)} מתוך ${formatCampaignMoney(campaign.target, campaign.currency)}${typeof campaign.targetPercent === "number" ? ` (${campaign.targetPercent.toLocaleString("he-IL")}%)` : ""}`
+      : `גויס ${formatCampaignMoney(campaign.raised, campaign.currency)}`);
+  }
+  if (typeof campaign.rowCount === "number" && campaign.rowCount > 0) {
+    metricParts.push(`${campaign.rowCount.toLocaleString("he-IL")} עסקאות`);
+  }
+  const updatedRaw = campaign.lastUpdated || campaign.updatedAt || "";
+  const updatedDate = updatedRaw ? new Date(updatedRaw) : null;
+  if (updatedDate && !Number.isNaN(updatedDate.getTime())) {
+    metricParts.push(`עודכן ${new Intl.DateTimeFormat("he-IL", { day: "2-digit", month: "2-digit", year: "numeric" }).format(updatedDate)}`);
+  }
+  if (metricParts.length) metrics.textContent = metricParts.join(" · ");
+  link.append(status, title, organization, ...(modeLabel ? [mode] : []), ...(metricParts.length ? [metrics] : []), role, action);
   container.append(link);
   return link;
 }
@@ -136,6 +166,7 @@ export function mountAccountHome(root: HTMLElement, session: AccountSession, sig
   element("account-home-description").textContent = manageUsers
     ? "כאן מאשרים חשבונות ומגדירים גישה לארגונים ולפרויקטים."
     : "בחרו פרויקט כדי לפתוח את אזור הניהול שלו. פרויקטים שהסתיימו מופיעים בנפרד בהמשך.";
+  element("account-new-campaign").hidden = manageUsers;
   element("account-active-projects").hidden = manageUsers;
   element("account-completed-projects").hidden = manageUsers;
   const active = (session.accessibleCampaigns || []).filter((campaign) => campaign.status !== "completed");

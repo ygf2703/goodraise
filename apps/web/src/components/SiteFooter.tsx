@@ -19,7 +19,8 @@ export function SiteFooter() {
           <div className="footer-links">
             <a href="/contact">יצירת קשר</a>
             <a href="/faq">שאלות נפוצות</a>
-            <a href="/login">כניסה למערכת</a>
+            <a data-site-audience="guest" href="/login">כניסה למערכת</a>
+            <a data-site-audience="session" href="/admin" hidden>הפרויקטים שלי</a>
           </div>
         </nav>
         <nav aria-label="מידע משפטי ונגישות">

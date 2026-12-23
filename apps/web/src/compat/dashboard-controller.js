@@ -2340,22 +2340,6 @@ function normalizeCampaignPageSettings(value) {
   };
 }
 
-function parseAmountCardText(text) {
-  const cards = String(text || "")
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const [valueText, labelText = "", descriptionText = ""] = line.split("|");
-      return {
-        value: Number(valueText),
-        label: labelText.trim(),
-        description: descriptionText.trim(),
-      };
-    })
-    .filter((item) => Number.isFinite(item.value) && item.value > 0 && item.label);
-  return normalizeAmountCards(cards);
-}
 
 function parseRewardText(text) {
   return String(text || "")
@@ -2436,11 +2420,6 @@ function formatRewardText(items) {
     .join("\n");
 }
 
-function formatAmountCardText(cards) {
-  return (cards || [])
-    .map((item) => `${Number(item.value)}|${item.label}|${item.description || ""}`)
-    .join("\n");
-}
 
 function canUseBackendAuth() {
   return AUTH_CONFIG?.mode === "backend" && ["http:", "https:"].includes(window.location.protocol);
@@ -4802,6 +4781,7 @@ function getRewardsAnalytics(rows) {
   const rewards = normalizeCampaignBuilderConfig(state.campaignBuilder).rewards.items;
   const successRows = (rows || []).filter((row) => row.status === "success");
   const claimedByReward = new Map(rewards.map((item) => [item.id, 0]));
+  const revenueByReward = new Map(rewards.map((item) => [item.id, 0]));
   const donorKeys = new Set();
   successRows.forEach((row) => {
     const rewardText = String(row.reward || "").toLocaleLowerCase("he-IL");
@@ -4809,10 +4789,14 @@ function getRewardsAnalytics(rows) {
     rewards.forEach((reward) => {
       if (rewardText.includes(reward.title.toLocaleLowerCase("he-IL"))) {
         claimedByReward.set(reward.id, (claimedByReward.get(reward.id) || 0) + 1);
+        revenueByReward.set(reward.id, (revenueByReward.get(reward.id) || 0) + Number(row.amount || 0));
         donorKeys.add(String(row.email || row.donor || row.id));
       }
     });
   });
+  const topReward = rewards
+    .map((item) => ({ title: item.title, claimed: claimedByReward.get(item.id) || 0, revenue: revenueByReward.get(item.id) || 0 }))
+    .sort((left, right) => right.revenue - left.revenue)[0] || null;
   const claimedCount = [...claimedByReward.values()].reduce((sum, value) => sum + value, 0);
   const limitedRewards = rewards.filter((item) => item.inventory !== null);
   return {
@@ -4821,6 +4805,8 @@ function getRewardsAnalytics(rows) {
     limitedRewards: limitedRewards.length,
     remainingInventory: limitedRewards.reduce((sum, item) => sum + Math.max(0, Number(item.inventory || 0) - Number(claimedByReward.get(item.id) || 0)), 0),
     fulfillmentCost: rewards.reduce((sum, item) => sum + Number(item.fulfillmentCost || 0) * Number(claimedByReward.get(item.id) || 0), 0),
+    totalRevenue: [...revenueByReward.values()].reduce((sum, value) => sum + value, 0),
+    topReward: topReward && topReward.revenue > 0 ? topReward : null,
   };
 }
 
@@ -4884,9 +4870,12 @@ function renderMetrics(rows) {
     ...(rewardsMode ? [
       { label: "מלאי שנותר", value: formatNumber(rewardsAnalytics.remainingInventory), detail: `${formatNumber(rewardsAnalytics.limitedRewards)} תשורות עם מלאי מוגבל` },
       { label: "עלות מימוש צפויה", value: formatAmount(rewardsAnalytics.fulfillmentCost), detail: "לפי תשורות שסומנו בעסקאות ששולמו" },
+      { label: "הכנסה מתשורות", value: formatAmount(rewardsAnalytics.totalRevenue), detail: rewardsAnalytics.topReward ? `המובילה: ${rewardsAnalytics.topReward.title} (${formatAmount(rewardsAnalytics.topReward.revenue)})` : "טרם נרשמה הכנסה מתשורה" },
     ] : []),
     { label: "קצב גיוס נוכחי", value: `${formatAmount(velocity.last3Hours.amountPerHour)}/שעה`, detail: `שינוי ${formatSignedPercent(velocity.changeVsPrevious3Hours.amountRatio)} מול 3 השעות הקודמות` },
-    { label: "ציון בריאות הקמפיין", value: `${formatNumber(health.score)}/100`, detail: `${health.label} · מחושב מקצב הגיוס מול היעד והזמן, שינוי המהירות, פעילות השגרירים וכשלי הסליקה` },
+    health.hasEnoughData === false
+      ? { label: "ציון בריאות הקמפיין", value: "אין מספיק נתונים", detail: "הציון יוצג לאחר שיירשמו לפחות 5 תרומות ששולמו" }
+      : { label: "ציון בריאות הקמפיין", value: `${formatNumber(health.score)}/100`, detail: `${health.label} · מחושב מקצב הגיוס מול היעד והזמן, שינוי המהירות, ${rewardsMode ? "בחירת התשורות" : "פעילות השגרירים"} וכשלי הסליקה` },
     { label: "כשלי סליקה", value: formatNumber(rows.filter((row) => row.status === "failed").length), detail: `${formatPercent(rows.length ? rows.filter((row) => row.status === "failed").length / rows.length : 0)} מכלל העסקאות` },
   ];
 
@@ -5008,13 +4997,15 @@ function renderExecutiveBoard(rows) {
   const forecast = intelligenceEngine.buildForecastModel(rows, context);
   const attentionItems = intelligenceEngine.buildAttentionNow(rows, context);
   const model = buildExecutiveModel(rows);
-  elements.executiveSummary.textContent = `${health.label} | תחזית ${formatAmount(forecast.projectedFinal)} | ${attentionItems.length} נקודות טיפול פתוחות`;
+  elements.executiveSummary.textContent = `${health.hasEnoughData === false ? "אין מספיק נתונים לציון בריאות" : health.label} | תחזית ${formatAmount(forecast.projectedFinal)} | ${attentionItems.length} נקודות טיפול פתוחות`;
 
   const cards = [
     {
       title: "ציון בריאות הקמפיין",
       items: [
-        `ציון בריאות הקמפיין עומד על ${formatNumber(health.score)} מתוך 100 ומסווג כ-${health.label}.`,
+        health.hasEnoughData === false
+          ? "אין עדיין מספיק נתונים לציון בריאות. הציון יוצג לאחר שיירשמו לפחות 5 תרומות ששולמו."
+          : `ציון בריאות הקמפיין עומד על ${formatNumber(health.score)} מתוך 100 ומסווג כ-${health.label}.`,
         ...health.reasons.map((item) => item.text),
       ],
     },
@@ -6544,11 +6535,13 @@ function getCampaignFundraisingMode() {
 }
 
 function getActiveCampaignRewards() {
-  return normalizeCampaignBuilderConfig(state.campaignBuilder).rewards.items.filter((item) => item.active && (item.inventory === null || item.inventory > 0));
+  // Sold-out rewards stay visible on the donor page (marked אזל מהמלאי);
+  // eligibility below is what excludes them from selection/payment.
+  return normalizeCampaignBuilderConfig(state.campaignBuilder).rewards.items.filter((item) => item.active);
 }
 
 function getEligibleCampaignRewards(amount = getProjectSelectedAmount()) {
-  return getActiveCampaignRewards().filter((item) => Number(amount || 0) >= item.minimumAmount);
+  return getActiveCampaignRewards().filter((item) => (item.inventory === null || item.inventory > 0) && Number(amount || 0) >= item.minimumAmount);
 }
 
 function buildProjectDonationUrl() {
@@ -6637,48 +6630,14 @@ function renderCampaignDesigner(force = false) {
       ? `<video src="${escapeAttribute(settings.mediaUrl)}" controls playsinline></video>`
       : `<img src="${escapeAttribute(settings.mediaUrl)}" alt="${escapeAttribute(settings.mediaAlt || settings.title)}" />`
     : `<div class="settings-media-preview-placeholder">עדיין לא נטענה מדיה. לאחר העלאה, תופיע כאן תצוגה מקדימה.</div>`;
-  const ambassadorRowsMarkup = directoryRows.length
-    ? `
-        <div class="table-wrap ambassador-links-table-wrap">
-          <table class="records-table ambassador-links-table">
-            <thead>
-              <tr>
-                <th scope="col">שגריר/ה</th>
-                <th scope="col">כינוי</th>
-                <th scope="col">צוות</th>
-                <th scope="col">יעד אישי</th>
-                <th scope="col">מייל</th>
-                <th scope="col">לינק אישי</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${directoryRows
-                .map(
-                  (record) => `
-                    <tr>
-                      <td>${escapeHtml(record.fullName)}</td>
-                      <td dir="ltr">${escapeHtml(record.nickname)}</td>
-                      <td>${escapeHtml(record.team || "-")}</td>
-                      <td>${escapeHtml(record.personalTarget ? formatAmount(record.personalTarget) : "-")}</td>
-                      <td dir="ltr">${escapeHtml(record.email || "-")}</td>
-                      <td dir="ltr"><a href="${escapeAttribute(buildAmbassadorPersonalUrl(record))}" target="_blank" rel="noopener noreferrer">${escapeHtml(buildAmbassadorPersonalUrl(record))}</a></td>
-                    </tr>
-                  `
-                )
-                .join("")}
-            </tbody>
-          </table>
-        </div>
-      `
-    : `<div class="empty-state">עדיין אין שגרירים מוגדרים. אפשר להעלות CSV או להוסיף ידנית.</div>`;
   const ambassadorReportFilters = state.ui.ambassadorReportFilters || {};
   const ambassadorFundraisingRows = directoryRows.length ? getFilteredAmbassadorFundraisingReport() : [];
   const ambassadorReportMarkup = directoryRows.length
     ? `
         <section class="control-group">
           <div class="control-group-header">
-            <h4>דוח גיוס שגרירים</h4>
-            <p>סינון לפי שם ומצב גיוס, הצגת סכום מצטבר לכל שגריר/ה וייצוא רשימה שמית עם פרטי קשר.</p>
+            <h4>שגרירים ודוח גיוס</h4>
+            <p>רשימת השגרירים עם צוות, יעד אישי, לינק אישי וסכום גיוס. סינון לפי שם ומצב גיוס וייצוא רשימה שמית עם פרטי קשר.</p>
           </div>
           <div class="campaign-settings-grid">
             <label class="form-label">
@@ -6709,7 +6668,7 @@ function renderCampaignDesigner(force = false) {
           <p class="text-small text-muted">${formatNumber(ambassadorFundraisingRows.length)} שגרירים תואמים לסינון.</p>
           <div class="table-wrap ambassador-links-table-wrap">
             <table class="records-table ambassador-links-table">
-              <thead><tr><th scope="col">שגריר/ה</th><th scope="col">מייל</th><th scope="col">טלפון</th><th scope="col">כינוי</th><th scope="col">סכום גיוס</th></tr></thead>
+              <thead><tr><th scope="col">שגריר/ה</th><th scope="col">כינוי</th><th scope="col">צוות</th><th scope="col">יעד אישי</th><th scope="col">מייל</th><th scope="col">טלפון</th><th scope="col">סכום גיוס</th><th scope="col">לינק אישי</th></tr></thead>
               <tbody>
                 ${ambassadorFundraisingRows.length
                   ? ambassadorFundraisingRows
@@ -6717,21 +6676,24 @@ function renderCampaignDesigner(force = false) {
                         (record) => `
                           <tr>
                             <td>${escapeHtml(record.fullName)}</td>
+                            <td dir="ltr">${escapeHtml(record.nickname || "-")}</td>
+                            <td>${escapeHtml(record.team || "-")}</td>
+                            <td>${escapeHtml(record.personalTarget ? formatAmount(record.personalTarget) : "-")}</td>
                             <td dir="ltr">${escapeHtml(record.email || "-")}</td>
                             <td dir="ltr">${escapeHtml(record.phone || "-")}</td>
-                            <td dir="ltr">${escapeHtml(record.nickname || "-")}</td>
                             <td>${escapeHtml(formatAmount(record.raisedAmount))}</td>
+                            <td dir="ltr"><a href="${escapeAttribute(buildAmbassadorPersonalUrl(record))}" target="_blank" rel="noopener noreferrer">${escapeHtml(buildAmbassadorPersonalUrl(record))}</a></td>
                           </tr>
                         `,
                       )
                       .join("")
-                  : `<tr><td colspan="5" class="text-muted">אין שגרירים התואמים לסינון.</td></tr>`}
+                  : `<tr><td colspan="8" class="text-muted">אין שגרירים התואמים לסינון.</td></tr>`}
               </tbody>
             </table>
           </div>
         </section>
       `
-    : "";
+    : `<div class="empty-state">עדיין אין שגרירים מוגדרים. אפשר להעלות CSV או להוסיף ידנית.</div>`;
   const teamsMarkup = builder.teams.groups.length
     ? builder.teams.groups
         .map(
@@ -7034,11 +6996,25 @@ function renderCampaignDesigner(force = false) {
           <input class="form-control" type="url" value="${escapeAttribute(settings.externalDonationUrl)}" data-campaign-setting="externalDonationUrl" />
         </label>
       </div>
-      <label class="form-label">
+      <div class="form-label">
         סכומי תרומה מוגדרים מראש
-        <textarea class="form-control settings-textarea" data-campaign-setting="amountCardsText">${escapeHtml(formatAmountCardText(settings.amountCards))}</textarea>
-        <div class="text-small text-muted">שורה לכל preset: <code>180|מארז חג|תיאור קצר</code></div>
-      </label>
+        ${(settings.amountCards || []).map((item, index) => `
+        <div class="campaign-settings-grid">
+          <label class="form-label">סכום (₪)
+            <input class="form-control" type="number" min="0" step="10" value="${escapeAttribute(item.value)}" data-amount-card="${index}:value" />
+          </label>
+          <label class="form-label">כותרת
+            <input class="form-control" type="text" value="${escapeAttribute(item.label)}" data-amount-card="${index}:label" placeholder="למשל: מארז חג" />
+          </label>
+          <label class="form-label">תיאור קצר
+            <input class="form-control" type="text" value="${escapeAttribute(item.description || "")}" data-amount-card="${index}:description" />
+          </label>
+          <button class="button-ghost" type="button" data-builder-action="remove-amount-card" data-amount-card-index="${index}">הסרת סכום</button>
+        </div>`).join("")}
+        <div class="control-actions control-actions--inline">
+          <button class="button-secondary" type="button" data-builder-action="add-amount-card">הוספת סכום</button>
+        </div>
+      </div>
       <div class="campaign-settings-grid">
         <label class="form-label">
           מסלול חודשי
@@ -7157,7 +7133,6 @@ function renderCampaignDesigner(force = false) {
           <button class="button-primary" type="button" data-builder-action="add-manual-ambassador">הוספת שגריר/ה</button>
         </div>
       </section>
-      ${ambassadorRowsMarkup}
     `;
   } else if (currentStep === 5 && rewardsMode) {
     stepMarkup = `
@@ -7188,6 +7163,9 @@ function renderCampaignDesigner(force = false) {
             <option value="false"${!builder.teams.enabled ? " selected" : ""}>לא</option>
           </select>
         </label>
+      </div>
+      ${builder.teams.enabled ? `
+      <div class="campaign-settings-grid">
         <label class="form-label">
           שם צוות חדש
           <input id="builder-team-name" class="form-control" type="text" placeholder="לדוגמה: דרום / בוגרים / סניף מרכז" />
@@ -7205,6 +7183,7 @@ function renderCampaignDesigner(force = false) {
         <button class="button-secondary" type="button" data-builder-action="add-team">הוספת צוות</button>
       </div>
       <div class="signal-grid">${teamsMarkup}</div>
+      ` : `<div class="empty-state">הצוותים כבויים בקמפיין זה. הפעילו אותם למעלה כדי להוסיף ולנהל צוותים.</div>`}
     `;
   } else if (currentStep === 6 && rewardsMode) {
     stepMarkup = `
@@ -7557,7 +7536,7 @@ function renderProjectPage() {
               </div>
               <div class="project-progress-meta">
                 <span>${totalGoal > 0 ? `התקדמות מול יעד: ${escapeHtml(formatNumber(progressPercent.toFixed(1)))}%` : "טרם הוגדר יעד כולל"}</span>
-                <span>${rewardsMode ? `${escapeHtml(formatNumber(rewards.length))} תשורות פעילות` : directDonationMode ? "עמוד תרומה ישיר" : leaderboard.length ? `שגרירים פעילים: ${escapeHtml(formatNumber(leaderboard.length))}` : "עדיין אין שגרירים פעילים בתצוגה"}</span>
+                <span>${rewardsMode ? `${escapeHtml(formatNumber(rewards.length))} תשורות` : directDonationMode ? "עמוד תרומה ישיר" : leaderboard.length ? `שגרירים פעילים: ${escapeHtml(formatNumber(leaderboard.length))}` : "עדיין אין שגרירים פעילים בתצוגה"}</span>
               </div>
             </div>
           </div>
@@ -7594,7 +7573,7 @@ function renderProjectPage() {
             <article class="donation-step">
               <div class="donation-step-index">שלב 2</div>
               <div class="donation-step-title">ממלאים פרטים</div>
-              <div class="donation-step-meta">${directDonationMode ? "שם, דוא״ל ופרטים בסיסיים." : "שם, דוא״ל ושיוך אופציונלי לשגריר/ה."}</div>
+              <div class="donation-step-meta">${rewardsMode ? "שם, דוא״ל, וכתובת למשלוח אם התשורה פיזית." : directDonationMode ? "שם, דוא״ל ופרטים בסיסיים." : "שם, דוא״ל ושיוך אופציונלי לשגריר/ה."}</div>
             </article>
             <article class="donation-step">
               <div class="donation-step-index">שלב 3</div>
@@ -7623,14 +7602,17 @@ function renderProjectPage() {
               <div><h4>התשורות שלכם</h4><div class="text-small text-muted">הזכאות נקבעת אוטומטית ובמצטבר לפי סכום התרומה.</div></div>
             </div>
             <div class="amount-grid">
-              ${rewards.length ? rewards.map((reward) => `
-                <button class="amount-card${Number(state.donation.selectedAmount) === Number(reward.minimumAmount) && !state.donation.customAmount ? " is-active" : ""}" type="button" data-project-action="select-reward" data-value="${Number(reward.minimumAmount)}">
+              ${rewards.length ? rewards.map((reward) => {
+                const soldOut = reward.inventory !== null && Number(reward.inventory) <= 0;
+                return `
+                <button class="amount-card${!soldOut && Number(state.donation.selectedAmount) === Number(reward.minimumAmount) && !state.donation.customAmount ? " is-active" : ""}" type="button" data-project-action="select-reward" data-value="${Number(reward.minimumAmount)}"${soldOut ? " disabled aria-disabled=\"true\"" : ""}>
                   ${reward.imageUrl ? `<img class="project-media" src="${escapeAttribute(reward.imageUrl)}" alt="${escapeAttribute(reward.title)}" />` : ""}
                   <div class="amount-card-value">החל מ־${escapeHtml(formatAmount(reward.minimumAmount))}</div>
                   <div class="amount-card-label">${escapeHtml(reward.title)}</div>
                   <div class="amount-card-description">${escapeHtml(reward.description || "")}</div>
-                  <div class="text-small text-muted">${reward.deliveryType === "digital" ? "נשלח למייל" : "משלוח עד הדלת"} | ${reward.inventory === null ? "מלאי ללא הגבלה" : `זמין מתוך ${escapeHtml(formatNumber(reward.inventory))}`}</div>
-                </button>`).join("") : `<div class="empty-state">התשורות עדיין אינן זמינות.</div>`}
+                  <div class="text-small text-muted">${reward.deliveryType === "digital" ? "נשלח למייל" : "משלוח עד הדלת"} | ${soldOut ? "אזל מהמלאי" : reward.inventory === null ? "מלאי ללא הגבלה" : `נותרו ${escapeHtml(formatNumber(reward.inventory))} במלאי`}</div>
+                </button>`;
+              }).join("") : `<div class="empty-state">התשורות עדיין אינן זמינות.</div>`}
             </div>
           ` : ""}
           ${rewardsMode ? "" : `<div class="amount-grid">
@@ -8012,14 +7994,27 @@ function bindEvents() {
         return;
       }
 
+      const amountCardField = event.target?.dataset?.amountCard;
+      if (amountCardField) {
+        const [indexText, field] = String(amountCardField).split(":");
+        const cards = (state.campaignPage.amountCards || []).map((item) => ({ ...item }));
+        const card = cards[Number(indexText)];
+        if (card && ["value", "label", "description"].includes(field)) {
+          card[field] = field === "value" ? Number(event.target.value || 0) : event.target.value;
+          state.campaignPage.amountCards = cards;
+          persistCampaignPageSettings(state.campaignPage);
+          renderProjectPage();
+          queueCampaignBuilderAutosave();
+        }
+        return;
+      }
+
       const settingPath = event.target?.dataset?.campaignSetting;
       if (!settingPath) {
         return;
       }
       const value = event.target.value;
-      if (settingPath === "amountCardsText") {
-        state.campaignPage.amountCards = parseAmountCardText(value);
-      } else if (settingPath.startsWith("theme.")) {
+      if (settingPath.startsWith("theme.")) {
         state.campaignPage.theme[settingPath.split(".")[1]] = value;
       } else {
         state.campaignPage[settingPath] = value;
@@ -8056,6 +8051,11 @@ function bindEvents() {
         return;
       }
 
+      if (event.target?.dataset?.builderSetting === "teams.enabled") {
+        renderCampaignDesigner(true);
+        return;
+      }
+
       if (event.target?.dataset?.builderSetting === "basics.fundraisingMode") {
         const nextBuilder = cloneSerializable(state.campaignBuilder);
         setValueAtPath(nextBuilder, "basics.fundraisingMode", event.target.value);
@@ -8075,12 +8075,8 @@ function bindEvents() {
         let value = event.target.value;
         if (settingPath === "showRecurring") {
           value = value === "true";
-        } else if (settingPath === "amountCardsText") {
-          value = parseAmountCardText(value);
         }
-        if (settingPath === "amountCardsText") {
-          state.campaignPage.amountCards = value;
-        } else if (settingPath.startsWith("theme.")) {
+        if (settingPath.startsWith("theme.")) {
           state.campaignPage.theme[settingPath.split(".")[1]] = value;
         } else {
           state.campaignPage[settingPath] = value;
@@ -8439,6 +8435,24 @@ function bindEvents() {
         };
         storeAmbassadorDirectory(state.ambassadorDirectory);
         setAmbassadorDirectoryStatus("השגריר/ה נוספו לרשימה ונשמרים בטיוטה.", "success");
+        renderCampaignDesigner(true);
+        renderProjectPage();
+        queueCampaignBuilderAutosave();
+        return;
+      }
+      if (action === "add-amount-card") {
+        state.campaignPage.amountCards = [...(state.campaignPage.amountCards || []), { value: 180, label: "", description: "" }];
+        persistCampaignPageSettings(state.campaignPage);
+        renderCampaignDesigner(true);
+        renderProjectPage();
+        queueCampaignBuilderAutosave();
+        return;
+      }
+      if (action === "remove-amount-card") {
+        const index = Number(builderActionElement.dataset.amountCardIndex || -1);
+        state.campaignPage.amountCards = (state.campaignPage.amountCards || []).filter((_item, itemIndex) => itemIndex !== index);
+        state.campaignPage = normalizeCampaignPageSettings(state.campaignPage);
+        persistCampaignPageSettings(state.campaignPage);
         renderCampaignDesigner(true);
         renderProjectPage();
         queueCampaignBuilderAutosave();

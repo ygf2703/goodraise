@@ -8,6 +8,7 @@ export function AccountHomePanel() {
         <h1 id="account-home-title" tabIndex={-1}>הפרויקטים שלי</h1>
         <p id="account-home-description">הגישה לכל פרויקט נקבעת לפי התפקיד שהוגדר עבורך על ידי מנהלי האתר.</p>
       </div>
+      <ButtonLink id="account-new-campaign" href="/start">קמפיין חדש</ButtonLink>
     </div>
 
     <div id="project-navigation-status" role="status" aria-live="polite"></div>
