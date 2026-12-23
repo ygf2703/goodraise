@@ -197,15 +197,15 @@ export function createGoodRaiseIntelligence(deps) {
       const prizeGap = nextPrizeThreshold > 0 ? Math.max(0, nextPrizeThreshold - total) : 0;
       const currentRank = currentRanks.get(name) || 0;
       const previousRank = previousRanks.get(name) || 0;
-      let status = "Active";
+      let status = "פעיל";
       if (target > 0 && total >= target) {
-        status = "Target Reached";
+        status = "הגיע ליעד";
       } else if (!donations) {
-        status = "Inactive";
+        status = "לא פעיל";
       } else if (hoursSinceActivity >= 12 || (recent6Amount === 0 && previous6Amount > 0)) {
-        status = "Needs Attention";
+        status = "דורש טיפול";
       } else if (recent6Amount > 0 && targetProgress >= 0.6) {
-        status = "Hot";
+        status = "במומנטום";
       }
 
       return {
@@ -260,7 +260,7 @@ export function createGoodRaiseIntelligence(deps) {
           ? "קיימים מספיק נתונים לאורך חלון משמעותי של הקמפיין."
           : confidence === "medium"
             ? "יש בסיס סביר לחיזוי, אך נדרשת זהירות."
-            : "Low confidence - insufficient campaign history.",
+            : "ביטחון נמוך — אין עדיין מספיק היסטוריית קמפיין.",
     };
   }
 
@@ -276,8 +276,8 @@ export function createGoodRaiseIntelligence(deps) {
     const paceGap = progressRatio - bounds.elapsedRatio;
     const failedCount = rows.filter((row) => row.status === "failed").length;
     const failedRate = rows.length ? failedCount / rows.length : 0;
-    const inactiveAmbassadors = ambassadors.filter((item) => item.status === "Inactive").length;
-    const attentionAmbassadors = ambassadors.filter((item) => item.status === "Needs Attention").length;
+    const inactiveAmbassadors = ambassadors.filter((item) => item.status === "לא פעיל").length;
+    const attentionAmbassadors = ambassadors.filter((item) => item.status === "דורש טיפול").length;
     const todayGap = dailyGoal > 0 ? dailyGoal - velocity.today.amount : 0;
 
     let score = 100;
@@ -304,7 +304,7 @@ export function createGoodRaiseIntelligence(deps) {
     }
     if (attentionAmbassadors > 0) {
       score -= Math.min(10, attentionAmbassadors);
-      reasons.push({ tone: "negative", text: `${attentionAmbassadors} שגרירים נמצאים במצב Needs Attention.` });
+      reasons.push({ tone: "negative", text: `${attentionAmbassadors} שגרירים נמצאים במצב דורש טיפול.` });
     }
     if (failedRate > 0.08) {
       score -= 12;
@@ -316,15 +316,15 @@ export function createGoodRaiseIntelligence(deps) {
     }
 
     score = clamp(Math.round(score), 0, 100);
-    let label = "Critical";
+    let label = "קריטי";
     if (score >= 85) {
-      label = "Excellent";
+      label = "מצוין";
     } else if (score >= 70) {
-      label = "Healthy";
+      label = "בריא";
     } else if (score >= 55) {
-      label = "Needs Attention";
+      label = "דורש טיפול";
     } else if (score >= 35) {
-      label = "At Risk";
+      label = "בסיכון";
     }
 
     return {
@@ -400,7 +400,7 @@ export function createGoodRaiseIntelligence(deps) {
     const items = [];
     const notStarted = ambassadors.filter((item) => !item.hasStarted);
     const nearPrize = ambassadors.filter((item) => item.prizeGap > 0 && item.prizeGap <= 500);
-    const needsAttention = ambassadors.filter((item) => item.status === "Needs Attention");
+    const needsAttention = ambassadors.filter((item) => item.status === "דורש טיפול");
     const recentFailed = rowsWithinHours(rows.filter((row) => row.status === "failed"), velocity.bounds.latestMillis, 2, 0);
 
     if (notStarted.length) {
@@ -451,7 +451,7 @@ export function createGoodRaiseIntelligence(deps) {
     if (needsAttention.length) {
       items.push({
         severity: 62,
-        issue: `${needsAttention.length} שגרירים במצב Needs Attention.`,
+        issue: `${needsAttention.length} שגרירים במצב דורש טיפול.`,
         evidence: needsAttention.slice(0, 4).map((item) => `${item.ambassador}: ${Math.round(item.hoursSinceActivity)} שעות ללא פעילות`).join(" | "),
         entities: needsAttention.slice(0, 4).map((item) => item.ambassador),
         action: "פתיחת רשימת שגרירים להחייאת פעילות",
@@ -477,7 +477,7 @@ export function createGoodRaiseIntelligence(deps) {
       fundraisingVelocity: velocity.campaignAverage.amountPerHour,
       targetPctByElapsedTime: target > 0 ? total / target : 0,
       averageAmbassadorPerformance: ambassadors.length ? total / ambassadors.length : 0,
-      inactivityCount: ambassadors.filter((item) => item.status === "Inactive").length,
+      inactivityCount: ambassadors.filter((item) => item.status === "לא פעיל").length,
       completionCurve: velocity.bounds.elapsedRatio,
     };
   }

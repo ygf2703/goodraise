@@ -25,6 +25,7 @@ export interface AccessibleCampaign {
   raised?: number;
   updatedAt?: string;
   accessRole?: AccountMembership["role"] | "platform_admin";
+  fundraisingMode?: string;
 }
 
 export interface AccountSession {
@@ -63,6 +64,12 @@ interface AccountManagementPayload {
   users: ManagedAccount[];
   organizations: ManagedOrganization[];
 }
+
+const fundraisingModeLabels: Record<string, string> = {
+  ambassadors: "קמפיין שגרירים",
+  rewards: "קמפיין תשורות",
+  donation_page: "עמוד תרומה",
+};
 
 const roleLabels: Record<string, string> = {
   platform_admin: "מנהל/ת אתר",
@@ -103,7 +110,11 @@ function appendProjectCard(container: HTMLElement, campaign: AccessibleCampaign)
   const action = document.createElement("span");
   action.className = "account-project-action gr-button gr-button--primary gr-button--sm";
   action.textContent = getProjectActionLabel(campaign);
-  link.append(status, title, organization, role, action);
+  const modeLabel = fundraisingModeLabels[String(campaign.fundraisingMode || "").trim().toLowerCase()];
+  const mode = document.createElement("span");
+  mode.className = "account-project-role";
+  if (modeLabel) mode.textContent = modeLabel;
+  link.append(status, title, organization, ...(modeLabel ? [mode] : []), role, action);
   container.append(link);
   return link;
 }

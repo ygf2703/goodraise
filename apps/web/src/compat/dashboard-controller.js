@@ -4873,7 +4873,7 @@ function renderMetrics(rows) {
   const timeRemainingHours = Math.max(0, Math.round(velocity.bounds.remainingHours));
   const stats = [
     { label: "סכום שגויס", value: totalGoal ? `${formatAmount(total)} / ${formatAmount(totalGoal)}` : formatAmount(total), detail: totalGoal ? `${formatPercent(targetPct)} מהיעד` : "עדיין לא הוגדר יעד" },
-    { label: "תחזית סיום", value: formatAmount(forecast.projectedFinal), detail: totalGoal ? `${formatPercent(forecast.projectedTargetPct)} מהיעד | ${forecast.confidence}` : forecast.confidenceReason },
+    { label: "תחזית סיום", value: formatAmount(forecast.projectedFinal), detail: totalGoal ? `${formatPercent(forecast.projectedTargetPct)} מהיעד | ${{ high: "ביטחון גבוה", medium: "ביטחון בינוני", low: "ביטחון נמוך" }[forecast.confidence] || forecast.confidence}` : forecast.confidenceReason },
     { label: "זמן שנותר", value: `${formatNumber(timeRemainingHours)} שעות`, detail: `חלון קמפיין: ${formatPercent(velocity.bounds.elapsedRatio)} הושלם` },
     { label: "תרומות", value: formatNumber(rows.length), detail: `ממוצע לתרומה ${formatAmount(average)}` },
     rewardsMode
@@ -5019,7 +5019,7 @@ function renderExecutiveBoard(rows) {
       ],
     },
     {
-      title: "Forecast & Trajectory",
+      title: "תחזית ומגמה",
       items: [
         `תחזית הסיום הנוכחית היא ${formatAmount(forecast.projectedFinal)}.`,
         Number(state.goals.total || 0) > 0
@@ -5790,7 +5790,7 @@ function renderDailyChart(rows) {
   const metricMode = state.view.dailyMetric;
   const metricLabel = metricMode === "count" ? "מספר עסקאות" : metricMode === "average" ? "ממוצע לעסקה" : "סכום גיוס";
   const formatMetricValue = (value) => (metricMode === "count" ? formatNumber(Math.round(value)) : formatAmount(value));
-  const aggregates = state.meta.uniqueDates
+  const aggregates = (Array.isArray(state.meta?.uniqueDates) ? state.meta.uniqueDates : [])
     .filter((date) => !state.filters.dateFrom || date >= state.filters.dateFrom)
     .filter((date) => !state.filters.dateTo || date <= state.filters.dateTo)
     .map((date) => {
@@ -5953,10 +5953,11 @@ function renderDailyChart(rows) {
 }
 
 function renderHeatmap(rows) {
-  const dates = state.meta.uniqueDates
+  const safeRows = Array.isArray(rows) ? rows : [];
+  const dates = (Array.isArray(state.meta?.uniqueDates) ? state.meta.uniqueDates : [])
     .filter((date) => !state.filters.dateFrom || date >= state.filters.dateFrom)
     .filter((date) => !state.filters.dateTo || date <= state.filters.dateTo);
-  if (!rows.length || !dates.length) {
+  if (!safeRows.length || !dates.length) {
     elements.heatmapChart.innerHTML = `<div class="empty-state">אין נתונים להצגה עבור המסנן הנוכחי.</div>`;
     setInsightSummary(elements.heatmapSummary, []);
     return;
@@ -5969,7 +5970,7 @@ function renderHeatmap(rows) {
   const aggregates = new Map();
   const totalsByDate = new Map();
   const totalsByHour = new Map();
-  rows.forEach((row) => {
+  safeRows.forEach((row) => {
     const key = `${row.date}|${row.hour}`;
     const metricValue = metricMode === "count" ? 1 : row.amount;
     aggregates.set(key, (aggregates.get(key) || 0) + metricValue);
@@ -6087,7 +6088,7 @@ function renderHeatmap(rows) {
 
 function renderMovement(rows) {
   const focusRows = state.filters.ambassador === "all" ? rows : rows.filter((row) => row.ambassador === state.filters.ambassador);
-  const projectDates = state.meta.projectDates.filter(
+  const projectDates = (Array.isArray(state.meta?.projectDates) ? state.meta.projectDates : []).filter(
     (date) => (!state.filters.dateFrom || date >= state.filters.dateFrom) && (!state.filters.dateTo || date <= state.filters.dateTo)
   );
   const metricMode = state.view.movementMetric;
@@ -7721,10 +7722,9 @@ function runRenderStep(label, callback) {
     callback();
     return true;
   } catch (error) {
-    const message = error?.message || "Unknown render error";
     console.error(`[render:${label}]`, error);
     if (elements.controlNote) {
-      elements.controlNote.textContent = `שגיאת תצוגה באזור ${label}: ${message}`;
+      elements.controlNote.textContent = "חלק מהנתונים לא נטענו כרגע. נסו לרענן את העמוד או לבחור מסנן אחר.";
       elements.controlNote.className = "status-note text-small is-error";
     }
     return false;

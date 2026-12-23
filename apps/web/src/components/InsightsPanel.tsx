@@ -6,7 +6,7 @@ export function InsightsPanel() {
                 <article className="brand-command app-card app-card--dark">
                   <div className="brand-command-head">
                     <div className="brand-copy">
-                      <span className="brand-kicker">Executive campaign operations</span>
+                      <span className="brand-kicker">ניהול קמפיין</span>
                       <h1 className="hero-title">מרכז השליטה של הקמפיין</h1>
                       <p className="hero-subtitle">מסך ניהולי מרוכז לפילוח לפי תאריך, שעה, טווח שעות, יום פרויקט, שגריר/ה, תורם/ת וסכום, כולל השוואת קבצים, יעדים, גרפים, טבלאות וייצוא.</p>
                     </div>
@@ -69,7 +69,7 @@ export function InsightsPanel() {
                 <aside className="control-panel app-card app-card--elevated">
                   <div className="section-header">
                     <div>
-                      <h3>Control Center</h3>
+                      <h3>מרכז בקרה</h3>
                       <div className="text-small text-muted">מרכז שליטה לקבצים, למסננים וליעדים. כל היכולות הקיימות נשמרות, רק מוצגות בצורה מדויקת ונוחה יותר.</div>
                     </div>
                   </div>
