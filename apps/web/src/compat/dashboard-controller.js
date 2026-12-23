@@ -1196,6 +1196,18 @@ function createCampaignBuilderDefaults() {
     rewards: {
       items: [],
     },
+    trust: {
+      section46: "unknown",
+      feesNote: "",
+      cancellationNote: "",
+    },
+    trust: {
+      section46: ["yes", "no", "unknown"].includes(String(trust.section46 || "").trim().toLowerCase())
+        ? String(trust.section46).trim().toLowerCase()
+        : "unknown",
+      feesNote: String(trust.feesNote || "").trim().slice(0, 300),
+      cancellationNote: String(trust.cancellationNote || "").trim().slice(0, 300),
+    },
     marketing: {
       matchingEnabled: false,
       matchingSponsor: "",
@@ -1277,6 +1289,7 @@ function buildCampaignSnapshotFromStateParts(parts = {}) {
       presets: cloneSerializable(campaignPage.amountCards || []),
     },
     rewards: cloneSerializable(builder.rewards),
+    trust: cloneSerializable(builder.trust),
     marketing: cloneSerializable(builder.marketing),
     ambassadors: {
       ...cloneSerializable(builder.ambassadors),
@@ -1590,6 +1603,7 @@ function normalizeCampaignBuilderConfig(value) {
   const uiState = candidate.ui && typeof candidate.ui === "object" ? candidate.ui : {};
   const meta = candidate.meta && typeof candidate.meta === "object" ? candidate.meta : {};
   const organization = candidate.organization && typeof candidate.organization === "object" ? candidate.organization : {};
+  const trust = candidate.trust && typeof candidate.trust === "object" ? candidate.trust : {};
   return {
     basics: {
       id: normalizeUrlSlug(basics.id || ""),
@@ -2414,11 +2428,6 @@ function downloadRewardsTemplate() {
   URL.revokeObjectURL(url);
 }
 
-function formatRewardText(items) {
-  return (items || [])
-    .map((item) => `${Number(item.minimumAmount)}|${item.title}|${item.description || ""}|${item.inventory === null || item.inventory === undefined ? "" : Number(item.inventory)}|${item.deliveryType || "physical"}|${item.imageUrl || ""}|${Number(item.fulfillmentCost || 0)}`)
-    .join("\n");
-}
 
 
 function canUseBackendAuth() {
@@ -6873,6 +6882,24 @@ function renderCampaignDesigner(force = false) {
         <div class="control-actions control-actions--inline"><button class="button-primary" type="button" data-builder-action="verify-organization">בדיקת עמותה</button></div>
         ${getOrganizationVerificationMarkup(builder.organization)}
       </section>
+      <section class="control-group">
+        <div class="control-group-header"><h4>פרטי אמון לתורם</h4><p>אופציונלי. מה שימולא כאן יוצג בבלוק הסליקה בעמוד התורם; שדה ריק לא מוצג.</p></div>
+        <div class="campaign-settings-grid">
+          <label class="form-label">אישור סעיף 46
+            <select class="form-select" data-builder-setting="trust.section46">
+              <option value="unknown"${builder.trust.section46 === "unknown" ? " selected" : ""}>לא ידוע / לא להציג</option>
+              <option value="yes"${builder.trust.section46 === "yes" ? " selected" : ""}>יש אישור סעיף 46</option>
+              <option value="no"${builder.trust.section46 === "no" ? " selected" : ""}>אין אישור סעיף 46</option>
+            </select>
+          </label>
+          <label class="form-label">עמלות <small>למשל: עמלת הסליקה מנוכה מהתרומה</small>
+            <input class="form-control" type="text" maxlength="300" value="${escapeAttribute(builder.trust.feesNote)}" data-builder-setting="trust.feesNote" />
+          </label>
+          <label class="form-label form-label--full">ביטול תרומה חודשית <small>איך מבטלים, למשל: בכל עת בפנייה לעמותה</small>
+            <input class="form-control" type="text" maxlength="300" value="${escapeAttribute(builder.trust.cancellationNote)}" data-builder-setting="trust.cancellationNote" />
+          </label>
+        </div>
+      </section>
     `;
   } else if (currentStep === 2) {
     stepMarkup = `
@@ -7054,7 +7081,34 @@ function renderCampaignDesigner(force = false) {
           <span class="field-hint">הורד/י את התבנית, מלא/י את התשורות והעלה/י אותה כאן. מלאי ריק = ללא הגבלה.</span>
         </label>
         <div class="control-actions control-actions--inline"><button class="button-secondary" type="button" data-builder-action="download-rewards-template">הורדת תבנית CSV</button></div>
-        <details class="settings-panel-note"><summary>עריכה ידנית (מתקדם)</summary><textarea class="form-control settings-textarea" data-rewards-text>${escapeHtml(formatRewardText(builder.rewards.items))}</textarea></details>
+        <div class="form-label">
+          עריכת תשורות
+          ${(builder.rewards.items || []).map((item, index) => `
+          <div class="campaign-settings-grid reward-edit-row">
+            <label class="form-label">כותרת
+              <input class="form-control" type="text" value="${escapeAttribute(item.title)}" data-reward-field="${index}:title" placeholder="למשל: מארז חג" />
+            </label>
+            <label class="form-label">סכום מינימום (₪)
+              <input class="form-control" type="number" min="0" step="10" value="${escapeAttribute(item.minimumAmount)}" data-reward-field="${index}:minimumAmount" />
+            </label>
+            <label class="form-label">מלאי <small>ריק = ללא הגבלה</small>
+              <input class="form-control" type="number" min="0" step="1" value="${escapeAttribute(item.inventory === null ? "" : item.inventory)}" data-reward-field="${index}:inventory" />
+            </label>
+            <label class="form-label">סוג משלוח
+              <select class="form-select" data-reward-field="${index}:deliveryType">
+                <option value="physical"${item.deliveryType !== "digital" ? " selected" : ""}>משלוח עד הדלת</option>
+                <option value="digital"${item.deliveryType === "digital" ? " selected" : ""}>מסירה דיגיטלית</option>
+              </select>
+            </label>
+            <label class="form-label">תיאור קצר
+              <input class="form-control" type="text" value="${escapeAttribute(item.description || "")}" data-reward-field="${index}:description" />
+            </label>
+            <button class="button-ghost" type="button" data-builder-action="remove-reward" data-reward-index="${index}">הסרת תשורה</button>
+          </div>`).join("")}
+          <div class="control-actions control-actions--inline">
+            <button class="button-secondary" type="button" data-builder-action="add-reward">הוספת תשורה</button>
+          </div>
+        </div>
       </section>
       <div class="signal-grid">
         ${builder.rewards.items.length
@@ -7482,6 +7536,10 @@ function renderProjectPage() {
     totalGoal > 0 ? `<div><strong>יעד הקמפיין:</strong> ${escapeHtml(formatAmount(totalGoal))}</div>` : "",
     daysRemaining !== null && daysRemaining > 0 ? `<div><strong>ימים שנותרו:</strong> ${escapeHtml(formatNumber(daysRemaining))}</div>` : "",
     daysRemaining !== null && daysRemaining <= 0 ? `<div><strong>מועד הסיום:</strong> ${escapeHtml(formatDate(builderConfig.basics.endDate))}</div>` : "",
+    builderConfig.trust.section46 === "yes" ? `<div><strong>סעיף 46:</strong> התרומה מוכרת לצורכי מס לפי סעיף 46</div>` : "",
+    builderConfig.trust.section46 === "no" ? `<div><strong>סעיף 46:</strong> אין אישור סעיף 46 לתרומה זו</div>` : "",
+    builderConfig.trust.feesNote ? `<div><strong>עמלות:</strong> ${escapeHtml(builderConfig.trust.feesNote)}</div>` : "",
+    builderConfig.trust.cancellationNote ? `<div><strong>ביטול תרומה חודשית:</strong> ${escapeHtml(builderConfig.trust.cancellationNote)}</div>` : "",
   ].filter(Boolean).join("");
   const storyMarkup = renderSimpleMarkdown(settings.storyMarkdown);
   const ambassadors = [
@@ -7904,12 +7962,18 @@ function bindEvents() {
 
   if (elements.campaignDesignerPanel) {
     listen(elements.campaignDesignerPanel, "input", (event) => {
-      if (event.target?.hasAttribute("data-rewards-text")) {
-        state.campaignBuilder = normalizeCampaignBuilderConfig({
-          ...state.campaignBuilder,
-          rewards: { items: parseRewardText(event.target.value) },
-        });
-        queueCampaignBuilderAutosave("רשימת התשורות נשמרת בטיוטת הקמפיין.");
+      const rewardField = event.target?.dataset?.rewardField;
+      if (rewardField) {
+        const [indexText, field] = String(rewardField).split(":");
+        const items = (state.campaignBuilder.rewards.items || []).map((item) => ({ ...item }));
+        const item = items[Number(indexText)];
+        if (item && ["title", "minimumAmount", "inventory", "deliveryType", "description"].includes(field)) {
+          if (field === "minimumAmount") item.minimumAmount = Math.max(0, Number(event.target.value || 0));
+          else if (field === "inventory") item.inventory = event.target.value === "" ? null : Math.max(0, Math.floor(Number(event.target.value) || 0));
+          else item[field] = event.target.value;
+          state.campaignBuilder.rewards.items = items;
+          queueCampaignBuilderAutosave("רשימת התשורות נשמרת בטיוטת הקמפיין.");
+        }
         return;
       }
       if (event.target?.id === "prize-exclusions-input") {
@@ -8456,6 +8520,24 @@ function bindEvents() {
         renderCampaignDesigner(true);
         renderProjectPage();
         queueCampaignBuilderAutosave();
+        return;
+      }
+      if (action === "add-reward") {
+        const items = [...(state.campaignBuilder.rewards.items || [])];
+        items.push({ id: `reward-${items.length + 1}`, title: "תשורה חדשה", description: "", minimumAmount: 100, inventory: null, active: true, imageUrl: "", deliveryType: "physical", fulfillmentCost: 0 });
+        state.campaignBuilder = normalizeCampaignBuilderConfig({ ...state.campaignBuilder, rewards: { items } });
+        renderCampaignDesigner(true);
+        renderProjectPage();
+        queueCampaignBuilderAutosave("התשורה נוספה ונשמרת בטיוטה.");
+        return;
+      }
+      if (action === "remove-reward") {
+        const index = Number(builderActionElement.dataset.rewardIndex || -1);
+        const items = (state.campaignBuilder.rewards.items || []).filter((_item, itemIndex) => itemIndex !== index);
+        state.campaignBuilder = normalizeCampaignBuilderConfig({ ...state.campaignBuilder, rewards: { items } });
+        renderCampaignDesigner(true);
+        renderProjectPage();
+        queueCampaignBuilderAutosave("התשורה הוסרה מהטיוטה.");
         return;
       }
       if (action === "add-team") {

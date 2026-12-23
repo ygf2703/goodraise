@@ -118,3 +118,6 @@
   .goodraise-landing .campaign-carousel { grid-auto-columns:88%; }
   .goodraise-landing .campaign-card-meta { flex-direction:column; }
 }
+
+.goodraise-landing .pricing-model { background:#fff; }
+.goodraise-landing .pricing-model + .past-campaigns { margin-top:0; }

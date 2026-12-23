@@ -60,7 +60,7 @@ function ArchiveIndex({ data }: { data: PublicCompletedCampaignIndex }) {
     </header>
     {data.items.length
       ? <div className="archive-grid">{data.items.map((item) => <PublicCampaignCard key={`${item.organization.id}:${item.campaign.id}`} item={item} />)}</div>
-      : <div className="archive-empty">עדיין אין קמפיינים שהסתיימו להצגה.</div>}
+      : <div className="archive-empty"><p>עדיין אין קמפיינים שהסתיימו להצגה. הקמפיין הבא שיופיע כאן יכול להיות שלכם.</p><a className="archive-empty-cta" href="/start">פתיחת קמפיין</a></div>}
   </div>;
 }
 

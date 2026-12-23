@@ -12,5 +12,10 @@ export function CampaignNavigation() {
       <a data-page-target="project" hidden>דף הפרויקט</a>
       <a data-page-target="prizes" hidden>פרסים ותחרות</a>
     </nav>
+    <div className="campaign-navigation-help" aria-label="עזרה">
+      <span>צריכים עזרה?</span>
+      <a href="/faq">שאלות נפוצות</a>
+      <a href="/contact">יצירת קשר</a>
+    </div>
   </section>;
 }

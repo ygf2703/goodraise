@@ -154,9 +154,10 @@ export function CampaignApplicationPage() {
             <label className="application-field-wide">מה מטרת הקמפיין? <small>משפט אחד ברור</small>
               <input name="purpose" minLength={10} maxLength={240} required placeholder="לדוגמה: גיוס ציוד לימודי לילדי השכונה" />
             </label>
-            <label className="application-field-wide">הסיפור בקצרה <small>לא חובה; אפשר להשלים לאחר האישור</small>
-              <textarea name="story" maxLength={5000} rows={5} />
-            </label>
+            <details className="application-field-wide application-optional">
+              <summary>הסיפור בקצרה (לא חובה, אפשר להשלים לאחר האישור)</summary>
+              <textarea name="story" maxLength={5000} rows={3} aria-label="הסיפור בקצרה" />
+            </details>
             <label>יעד הגיוס בש״ח
               <input name="targetAmount" type="number" min="1" max="1000000000" step="1" inputMode="numeric" dir="ltr" required />
             </label>
@@ -167,7 +168,8 @@ export function CampaignApplicationPage() {
         </fieldset>
 
         <fieldset>
-          <legend><span>4</span> חיבור לתרומות</legend>
+          <legend><span>4</span> ולבסוף, חיבור לתרומות</legend>
+          <p className="application-field-help">לא חייבים לסגור את זה עכשיו. אפשר להתחיל מהקמפיין ולהשלים את החיבור אחרי האישור.</p>
           <div className="application-fields application-fields--two">
             <label>האם כבר קיים עמוד אצל ספק תרומות חיצוני?
               <select name="externalProviderStatus" value={providerStatus} onChange={(event) => setProviderStatus(event.target.value)} required>
