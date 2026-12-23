@@ -44,6 +44,7 @@ export function LoginPanel() {
                 <Button id="login-reset-button" variant="ghost" hidden>איפוס סיסמה</Button>
               </div>
               <div id="login-mode-hint" className="text-small text-muted">הגישה זמינה רק לחשבונות שאושרו ושויכו מראש.</div>
+              <div className="text-small"><a href="/contact">שכחתם סיסמה או לא מצליחים להיכנס? כתבו לנו</a></div>
               <div id="login-message" className="login-message text-small" aria-live="polite"></div>
             </form>
           </div>

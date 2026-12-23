@@ -1100,6 +1100,10 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
   gap: var(--space-5);
   align-items: start;
 }
+#goodraise-root .project-body-grid--no-story {
+  grid-template-columns: minmax(320px, 640px);
+  justify-content: center;
+}
 
 #goodraise-root .project-story-panel,
 #goodraise-root .donation-panel,
@@ -3984,4 +3988,28 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
   #goodraise-application-root .admin-application-verification-fields {
     grid-template-columns: 1fr;
   }
+}
+
+/* Grow clearing trust block (donor page) */
+#goodraise-root .grow-clearing {
+  display: grid; gap: 10px; padding: 16px 18px;
+  border: 1px solid rgba(17,29,74,.12); border-radius: var(--radius-md);
+  background: linear-gradient(180deg, rgba(0,170,160,.07), #fff);
+}
+#goodraise-root .grow-clearing-head {
+  display: flex; align-items: center; gap: 10px;
+  font-weight: 800; color: var(--navy-900);
+}
+#goodraise-root .grow-clearing-head img { height: 26px; width: auto; }
+#goodraise-root .grow-payment-methods { display: flex; flex-wrap: wrap; gap: 8px; }
+#goodraise-root .grow-payment-methods span {
+  padding: 6px 12px; border: 1px solid rgba(17,29,74,.16); border-radius: 999px;
+  background: #fff; font-size: .85rem; font-weight: 700; color: var(--navy-900);
+  direction: ltr; unicode-bidi: embed;
+}
+#goodraise-root .grow-clearing-note { font-size: .9rem; color: var(--graphite); line-height: 1.6; }
+#goodraise-root .donor-trust-details {
+  display: grid; gap: 6px; padding-top: 10px;
+  border-top: 1px solid rgba(17,29,74,.1);
+  font-size: .92rem; color: var(--navy-900); line-height: 1.55;
 }

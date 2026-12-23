@@ -4886,7 +4886,7 @@ function renderMetrics(rows) {
       { label: "עלות מימוש צפויה", value: formatAmount(rewardsAnalytics.fulfillmentCost), detail: "לפי תשורות שסומנו בעסקאות ששולמו" },
     ] : []),
     { label: "קצב גיוס נוכחי", value: `${formatAmount(velocity.last3Hours.amountPerHour)}/שעה`, detail: `שינוי ${formatSignedPercent(velocity.changeVsPrevious3Hours.amountRatio)} מול 3 השעות הקודמות` },
-    { label: "Campaign Health", value: `${formatNumber(health.score)}/100`, detail: health.label },
+    { label: "ציון בריאות הקמפיין", value: `${formatNumber(health.score)}/100`, detail: `${health.label} · מחושב מקצב הגיוס מול היעד והזמן, שינוי המהירות, פעילות השגרירים וכשלי הסליקה` },
     { label: "כשלי סליקה", value: formatNumber(rows.filter((row) => row.status === "failed").length), detail: `${formatPercent(rows.length ? rows.filter((row) => row.status === "failed").length / rows.length : 0)} מכלל העסקאות` },
   ];
 
@@ -5012,7 +5012,7 @@ function renderExecutiveBoard(rows) {
 
   const cards = [
     {
-      title: "Campaign Health",
+      title: "ציון בריאות הקמפיין",
       items: [
         `ציון בריאות הקמפיין עומד על ${formatNumber(health.score)} מתוך 100 ומסווג כ-${health.label}.`,
         ...health.reasons.map((item) => item.text),
@@ -7326,19 +7326,22 @@ function renderCampaignDesigner(force = false) {
     stepMarkup = `
       <div class="campaign-settings-grid">
         <label class="form-label form-label--full">
-          Organization Admin
+          מנהלי ארגון (Organization Admin)
+          <span class="text-small text-muted">גישה מלאה לארגון ולקמפיינים שלו, כולל הגדרות והרשאות. כתובת אימייל אחת בכל שורה.</span>
           <textarea class="form-control settings-textarea" data-builder-email-list="permissions.admins" dir="ltr" placeholder="admin@example.org&#10;owner@example.org">${escapeHtml(serializeEmailLines(builder.permissions.admins))}</textarea>
         </label>
         <label class="form-label form-label--full">
-          Campaign Manager
+          מנהלי קמפיין (Campaign Manager)
+          <span class="text-small text-muted">ניהול הקמפיין, התוכן והנתונים, בלי ניהול הרשאות הארגון. כתובת אימייל אחת בכל שורה.</span>
           <textarea class="form-control settings-textarea" data-builder-email-list="permissions.managers" dir="ltr" placeholder="manager@example.org">${escapeHtml(serializeEmailLines(builder.permissions.managers))}</textarea>
         </label>
         <label class="form-label form-label--full">
-          Analyst / Viewer
+          צפייה וניתוח (Analyst / Viewer)
+          <span class="text-small text-muted">צפייה בנתונים ובדוחות בלבד, בלי שינוי הגדרות. כתובת אימייל אחת בכל שורה.</span>
           <textarea class="form-control settings-textarea" data-builder-email-list="permissions.viewers" dir="ltr" placeholder="viewer@example.org">${escapeHtml(serializeEmailLines(builder.permissions.viewers))}</textarea>
         </label>
       </div>
-      <div class="status-note text-small">השלב הזה שומר את מבנה ההרשאות בתוך תצורת הקמפיין. מנגנון ה־auth הקיים נשאר שרת-צד ולא נשבר.</div>
+      <div class="status-note text-small">הרשימות נשמרות בתצורת הקמפיין. הוספת כתובת כאן אינה שולחת הזמנה ואינה פותחת גישה בפועל; הגישה ניתנת בחשבון המשתמש בשרת.</div>
     `;
   } else {
     stepMarkup = `
@@ -7484,8 +7487,22 @@ function renderProjectPage() {
   const selectedAmountCard = getSelectedAmountCard();
   const donationSummary = selectedAmount ? formatAmount(selectedAmount) : "יש לבחור סכום";
   const selectedAmountLabel = rewardsMode ? (eligibleRewards.length ? `${eligibleRewards.length} תשורות זכאיות` : "טרם הגעתם לסכום מזכה") : selectedAmountCard?.label || "תרומה פעילה";
-  const selectedAmountDescription = rewardsMode ? "כל תשורה שסכום המינימום שלה נמוך או שווה לסכום התרומה מתווספת אוטומטית." : selectedAmountCard?.description || "הסכום שתבחרו יועבר לספק התשלום החיצוני ויצורף לפרטי התרומה שתזינו כאן.";
-  const matchingMessage = getMatchingCampaignMessage(normalizeCampaignBuilderConfig(state.campaignBuilder).marketing);
+  const selectedAmountDescription = rewardsMode ? "כל תשורה שסכום המינימום שלה נמוך או שווה לסכום התרומה מתווספת אוטומטית." : selectedAmountCard?.description || "הסכום שתבחרו יועבר לתשלום באמצעות Grow ויצורף לפרטי התרומה שתזינו כאן.";
+  const builderConfig = normalizeCampaignBuilderConfig(state.campaignBuilder);
+  const matchingMessage = getMatchingCampaignMessage(builderConfig.marketing);
+  const trustOrganizationName = builderConfig.organization.name || "";
+  const trustRegistrationNumber = builderConfig.organization.registrationNumber || "";
+  const campaignEndDate = builderConfig.basics.endDate ? new Date(`${builderConfig.basics.endDate}T23:59:59`) : null;
+  const daysRemaining = campaignEndDate && !Number.isNaN(campaignEndDate.getTime())
+    ? Math.ceil((campaignEndDate.getTime() - Date.now()) / 86400000)
+    : null;
+  const trustDetails = [
+    trustOrganizationName ? `<div><strong>העמותה:</strong> ${escapeHtml(trustOrganizationName)}</div>` : "",
+    trustRegistrationNumber ? `<div><strong>מספר עמותה:</strong> <span dir="ltr">${escapeHtml(trustRegistrationNumber)}</span></div>` : "",
+    totalGoal > 0 ? `<div><strong>יעד הקמפיין:</strong> ${escapeHtml(formatAmount(totalGoal))}</div>` : "",
+    daysRemaining !== null && daysRemaining > 0 ? `<div><strong>ימים שנותרו:</strong> ${escapeHtml(formatNumber(daysRemaining))}</div>` : "",
+    daysRemaining !== null && daysRemaining <= 0 ? `<div><strong>מועד הסיום:</strong> ${escapeHtml(formatDate(builderConfig.basics.endDate))}</div>` : "",
+  ].filter(Boolean).join("");
   const storyMarkup = renderSimpleMarkdown(settings.storyMarkdown);
   const ambassadors = [
     ...new Set([
@@ -7538,7 +7555,7 @@ function renderProjectPage() {
                 <div class="project-progress-bar" style="width:${progressPercent.toFixed(2)}%"></div>
               </div>
               <div class="project-progress-meta">
-                <span>${totalGoal > 0 ? `התקדמות מול יעד: ${escapeHtml(formatNumber(progressPercent.toFixed(1)))}%` : "יעד כולל יוצג כאן לאחר הזנה במסך הניהול"}</span>
+                <span>${totalGoal > 0 ? `התקדמות מול יעד: ${escapeHtml(formatNumber(progressPercent.toFixed(1)))}%` : "טרם הוגדר יעד כולל"}</span>
                 <span>${rewardsMode ? `${escapeHtml(formatNumber(rewards.length))} תשורות פעילות` : directDonationMode ? "עמוד תרומה ישיר" : leaderboard.length ? `שגרירים פעילים: ${escapeHtml(formatNumber(leaderboard.length))}` : "עדיין אין שגרירים פעילים בתצוגה"}</span>
               </div>
             </div>
@@ -7550,22 +7567,21 @@ function renderProjectPage() {
         </div>
       </article>
 
-      <div class="project-body-grid">
-        <article class="project-story-panel app-card app-card--elevated">
+      <div class="project-body-grid${storyMarkup ? "" : " project-body-grid--no-story"}">
+        ${storyMarkup ? `<article class="project-story-panel app-card app-card--elevated">
           <div class="section-header">
             <div>
               <h3>הסיפור של הפרויקט</h3>
-              <div class="text-small text-muted">טקסט גמיש שניתן לעדכן במסך הניהול ולהתאים לכל מבצע, חג או קמפיין.</div>
             </div>
           </div>
           <div class="project-story-content">${storyMarkup}</div>
-        </article>
+        </article>` : ""}
 
         <aside id="project-donation-panel" class="donation-panel app-card app-card--elevated">
           <div class="section-header">
             <div>
               <h3>${rewardsMode ? "בחירת תשורה והמשך לתשלום" : "בחירת תרומה והמשך לתשלום"}</h3>
-              <div class="text-small text-muted">${rewardsMode ? "בחרו תשורה והמשיכו לתשלום. אין בקמפיין זה מסלול תרומה רגיל." : directDonationMode ? "בחרו סכום קבוע או הזינו סכום משלכם, מלאו פרטים בסיסיים והמשיכו לתשלום." : "המסך הזה מצמצם חיכוך: סכום, פרטים בסיסיים, ואז מעבר אל ספק הסליקה החיצוני."}</div>
+              <div class="text-small text-muted">${rewardsMode ? "בחרו תשורה והמשיכו לתשלום. אין בקמפיין זה מסלול תרומה רגיל." : directDonationMode ? "בחרו סכום קבוע או הזינו סכום משלכם, מלאו פרטים בסיסיים והמשיכו לתשלום." : "בחרו סכום, מלאו פרטים בסיסיים, והמשיכו לתשלום מאובטח באמצעות Grow."}</div>
             </div>
           </div>
           <div class="donation-stepper" aria-hidden="true">
@@ -7582,7 +7598,7 @@ function renderProjectPage() {
             <article class="donation-step">
               <div class="donation-step-index">שלב 3</div>
               <div class="donation-step-title">עוברים לתשלום</div>
-              <div class="donation-step-meta">המשך לחלון מאובטח של ספק התשלום החיצוני.</div>
+              <div class="donation-step-meta">המשך לחלון התשלום המאובטח של Grow.</div>
             </article>
           </div>
           ${settings.showRecurring && !rewardsMode && !directDonationMode ? `
@@ -7662,10 +7678,21 @@ function renderProjectPage() {
             <div><strong>מסלול:</strong> ${rewardsMode ? "תרומה חד פעמית עם תשורה" : directDonationMode ? "תרומה חד פעמית" : state.donation.frequency === "monthly" ? "תרומה חודשית" : "תרומה חד פעמית"}</div>
             <div><strong>${rewardsMode ? "זכאויות:" : directDonationMode ? "שיוך:" : "יעד שיוך:"}</strong> ${escapeHtml(rewardsMode ? eligibleRewards.map((item) => item.title).join(" + ") || "טרם הגעתם לסכום מזכה" : directDonationMode ? "תרומה ישירה לקמפיין" : state.donation.ambassador === "general" ? "תרומה כללית לפרויקט" : state.donation.ambassador || "תרומה כללית לפרויקט")}</div>
           </div>
+          <div class="grow-clearing" aria-label="סליקה באמצעות Grow">
+            <div class="grow-clearing-head">
+              <span>הסליקה באמצעות</span>
+              <img src="/assets/grow-logo.png" alt="Grow" width="95" height="26" loading="lazy" />
+            </div>
+            <div class="grow-payment-methods" aria-label="אמצעי תשלום נתמכים ב־Grow">
+              <span>Visa</span><span>Mastercard</span><span>American Express</span><span>bit</span><span>PayBox</span><span>Google Pay</span><span>העברה בנקאית</span>
+            </div>
+            <div class="grow-clearing-note">התרומה משולמת ישירות לעמותה בחלון מאובטח של Grow, והקבלה נשלחת אוטומטית לתורם.</div>
+            ${trustDetails ? `<div class="donor-trust-details">${trustDetails}</div>` : ""}
+          </div>
           <div class="project-trust-list">
-            <span class="project-trust-chip">SSL אצל ספק חיצוני</span>
+            <span class="project-trust-chip">SSL מאובטח</span>
             <span class="project-trust-chip">שמירת פרטיות</span>
-            <span class="project-trust-chip">מעבר לחלון מאובטח</span>
+            <span class="project-trust-chip">קבלה אוטומטית</span>
           </div>
           <div class="donation-flow-note">${escapeHtml(settings.trustNote)}</div>
           <button class="button-primary action-button" type="button" data-project-action="continue-donation">${escapeHtml(settings.primaryCtaLabel || "המשך לתרומה מאובטחת")}</button>

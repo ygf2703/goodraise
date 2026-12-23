@@ -40,6 +40,8 @@ export function InsightsPanel() {
                   <div id="hero-badges" className="hero-badges" aria-live="polite"></div>
                 </article>
 
+                <section id="metrics-grid" className="metric-grid" aria-label="מדדי סיכום"></section>
+
                 <section className="insight-assistant-panel app-card app-card--elevated" aria-labelledby="insight-assistant-title">
                   <div className="section-header">
                     <div>
@@ -343,8 +345,6 @@ export function InsightsPanel() {
                   <div id="control-note" className="status-note text-small" aria-live="polite"></div>
                 </aside>
               </section>
-
-              <section id="metrics-grid" className="metric-grid" aria-label="מדדי סיכום"></section>
 
               <section className="dashboard-section">
                 <div className="section-header">
