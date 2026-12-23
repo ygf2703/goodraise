@@ -121,3 +121,12 @@
 
 .goodraise-landing .pricing-model { background:#fff; }
 .goodraise-landing .pricing-model + .past-campaigns { margin-top:0; }
+
+.proof-card{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:center;background:#fff;border:1px solid #e3e8f2;border-radius:20px;overflow:hidden}
+.proof-image{width:100%;height:100%;object-fit:cover;min-height:260px}
+.proof-body{padding:24px}
+.proof-logo{height:48px;width:auto;margin-bottom:12px}
+.proof-stats{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+.proof-stats strong{display:block;font-size:1.4rem}
+.proof-stats span{color:#5a6577;font-size:.9rem}
+@media (max-width:800px){.proof-card{grid-template-columns:1fr}.proof-image{min-height:200px}}
