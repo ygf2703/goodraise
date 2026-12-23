@@ -7685,7 +7685,7 @@ function renderProjectPage() {
               <img src="/assets/grow-logo.png" alt="Grow" width="95" height="26" loading="lazy" />
             </div>
             <div class="grow-payment-methods" aria-label="אמצעי תשלום נתמכים ב־Grow">
-              <span>Visa</span><span>Mastercard</span><span>American Express</span><span>bit</span><span>PayBox</span><span>Google Pay</span><span>העברה בנקאית</span>
+              <span class="pay-logo"><img src="/assets/pay-visa.svg" alt="Visa" loading="lazy" onerror="this.parentElement.textContent='Visa'" /></span><span class="pay-logo"><img src="/assets/pay-mastercard.svg" alt="Mastercard" loading="lazy" onerror="this.parentElement.textContent='Mastercard'" /></span><span class="pay-logo"><img src="/assets/pay-americanexpress.svg" alt="American Express" loading="lazy" onerror="this.parentElement.textContent='American Express'" /></span><span class="pay-logo"><img src="/assets/pay-bit.png" alt="bit" loading="lazy" onerror="this.parentElement.textContent='bit'" /></span><span class="pay-logo"><img src="/assets/pay-paybox.png" alt="PayBox" loading="lazy" onerror="this.parentElement.textContent='PayBox'" /></span><span class="pay-logo"><img src="/assets/pay-googlepay.svg" alt="Google Pay" loading="lazy" onerror="this.parentElement.textContent='Google Pay'" /></span><span>העברה בנקאית</span>
             </div>
             <div class="grow-clearing-note">התרומה משולמת ישירות לעמותה בחלון מאובטח של Grow, והקבלה נשלחת אוטומטית לתורם.</div>
             ${trustDetails ? `<div class="donor-trust-details">${trustDetails}</div>` : ""}

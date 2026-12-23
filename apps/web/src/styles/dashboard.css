@@ -4013,3 +4013,5 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
   border-top: 1px solid rgba(17,29,74,.1);
   font-size: .92rem; color: var(--navy-900); line-height: 1.55;
 }
+
+.grow-clearing .pay-logo img{height:18px;width:auto;max-width:64px;object-fit:contain;display:block}
