@@ -3993,31 +3993,30 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
   }
 }
 
-/* Grow clearing trust block (donor page) */
-#goodraise-root .grow-clearing {
+/* Clearing trust block (donor page) */
+#goodraise-root .clearing {
   display: grid; gap: 10px; padding: 16px 18px;
   border: 1px solid rgba(17,29,74,.12); border-radius: var(--radius-md);
   background: linear-gradient(180deg, rgba(0,170,160,.07), #fff);
 }
-#goodraise-root .grow-clearing-head {
+#goodraise-root .clearing-head {
   display: flex; align-items: center; gap: 10px;
   font-weight: 800; color: var(--navy-900);
 }
-#goodraise-root .grow-clearing-head img { height: 26px; width: auto; }
-#goodraise-root .grow-payment-methods { display: flex; flex-wrap: wrap; gap: 8px; }
-#goodraise-root .grow-payment-methods span {
+#goodraise-root .clearing-payment-methods { display: flex; flex-wrap: wrap; gap: 8px; }
+#goodraise-root .clearing-payment-methods span {
   padding: 6px 12px; border: 1px solid rgba(17,29,74,.16); border-radius: 999px;
   background: #fff; font-size: .85rem; font-weight: 700; color: var(--navy-900);
   direction: ltr; unicode-bidi: embed;
 }
-#goodraise-root .grow-clearing-note { font-size: .9rem; color: var(--graphite); line-height: 1.6; }
+#goodraise-root .clearing-note { font-size: .9rem; color: var(--graphite); line-height: 1.6; }
 #goodraise-root .donor-trust-details {
   display: grid; gap: 6px; padding-top: 10px;
   border-top: 1px solid rgba(17,29,74,.1);
   font-size: .92rem; color: var(--navy-900); line-height: 1.55;
 }
 
-.grow-clearing .pay-logo img{height:18px;width:auto;max-width:64px;object-fit:contain;display:block}
+.clearing .pay-logo img{height:18px;width:auto;max-width:64px;object-fit:contain;display:block}
 
 #goodraise-root .account-home-heading {
   display: flex;
@@ -4039,7 +4038,7 @@ html, body { margin: 0; min-height: 100%; background: #F6F7FA; }
 #goodraise-application-root .application-optional summary { cursor: pointer; font-weight: 700; padding-block: 8px; }
 #goodraise-application-root .application-optional textarea { width: 100%; margin-top: 8px; }
 @media (max-width: 768px) {
-  #goodraise-root .grow-payment-methods { flex-wrap: wrap; }
+  #goodraise-root .clearing-payment-methods { flex-wrap: wrap; }
   #goodraise-root .donor-trust-details { overflow-wrap: anywhere; }
   #goodraise-root .campaign-navigation-help { gap: var(--space-2); }
 }

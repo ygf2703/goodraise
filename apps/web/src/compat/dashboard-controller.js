@@ -7521,7 +7521,7 @@ function renderProjectPage() {
   const selectedAmountCard = getSelectedAmountCard();
   const donationSummary = selectedAmount ? formatAmount(selectedAmount) : "יש לבחור סכום";
   const selectedAmountLabel = rewardsMode ? (eligibleRewards.length ? `${eligibleRewards.length} תשורות זכאיות` : "טרם הגעתם לסכום מזכה") : selectedAmountCard?.label || "תרומה פעילה";
-  const selectedAmountDescription = rewardsMode ? "כל תשורה שסכום המינימום שלה נמוך או שווה לסכום התרומה מתווספת אוטומטית." : selectedAmountCard?.description || "הסכום שתבחרו יועבר לתשלום באמצעות Grow ויצורף לפרטי התרומה שתזינו כאן.";
+  const selectedAmountDescription = rewardsMode ? "כל תשורה שסכום המינימום שלה נמוך או שווה לסכום התרומה מתווספת אוטומטית." : selectedAmountCard?.description || "הסכום שתבחרו יועבר לחלון תשלום מאובטח ויצורף לפרטי התרומה שתזינו כאן.";
   const builderConfig = normalizeCampaignBuilderConfig(state.campaignBuilder);
   const matchingMessage = getMatchingCampaignMessage(builderConfig.marketing);
   const trustOrganizationName = builderConfig.organization.name || "";
@@ -7619,7 +7619,7 @@ function renderProjectPage() {
           <div class="section-header">
             <div>
               <h3>${rewardsMode ? "בחירת תשורה והמשך לתשלום" : "בחירת תרומה והמשך לתשלום"}</h3>
-              <div class="text-small text-muted">${rewardsMode ? "בחרו תשורה והמשיכו לתשלום. אין בקמפיין זה מסלול תרומה רגיל." : directDonationMode ? "בחרו סכום קבוע או הזינו סכום משלכם, מלאו פרטים בסיסיים והמשיכו לתשלום." : "בחרו סכום, מלאו פרטים בסיסיים, והמשיכו לתשלום מאובטח באמצעות Grow."}</div>
+              <div class="text-small text-muted">${rewardsMode ? "בחרו תשורה והמשיכו לתשלום. אין בקמפיין זה מסלול תרומה רגיל." : directDonationMode ? "בחרו סכום קבוע או הזינו סכום משלכם, מלאו פרטים בסיסיים והמשיכו לתשלום." : "בחרו סכום, מלאו פרטים בסיסיים, והמשיכו לתשלום מאובטח."}</div>
             </div>
           </div>
           <div class="donation-stepper" aria-hidden="true">
@@ -7636,7 +7636,7 @@ function renderProjectPage() {
             <article class="donation-step">
               <div class="donation-step-index">שלב 3</div>
               <div class="donation-step-title">עוברים לתשלום</div>
-              <div class="donation-step-meta">המשך לחלון התשלום המאובטח של Grow.</div>
+              <div class="donation-step-meta">המשך לחלון תשלום מאובטח.</div>
             </article>
           </div>
           ${settings.showRecurring && !rewardsMode && !directDonationMode ? `
@@ -7719,15 +7719,14 @@ function renderProjectPage() {
             <div><strong>מסלול:</strong> ${rewardsMode ? "תרומה חד פעמית עם תשורה" : directDonationMode ? "תרומה חד פעמית" : state.donation.frequency === "monthly" ? "תרומה חודשית" : "תרומה חד פעמית"}</div>
             <div><strong>${rewardsMode ? "זכאויות:" : directDonationMode ? "שיוך:" : "יעד שיוך:"}</strong> ${escapeHtml(rewardsMode ? eligibleRewards.map((item) => item.title).join(" + ") || "טרם הגעתם לסכום מזכה" : directDonationMode ? "תרומה ישירה לקמפיין" : state.donation.ambassador === "general" ? "תרומה כללית לפרויקט" : state.donation.ambassador || "תרומה כללית לפרויקט")}</div>
           </div>
-          <div class="grow-clearing" aria-label="סליקה באמצעות Grow">
-            <div class="grow-clearing-head">
-              <span>הסליקה באמצעות</span>
-              <img src="/assets/grow-logo.png" alt="Grow" width="95" height="26" loading="lazy" />
+          <div class="clearing" aria-label="סליקה מאובטחת">
+            <div class="clearing-head">
+              <span>סליקה מאובטחת</span>
             </div>
-            <div class="grow-payment-methods" aria-label="אמצעי תשלום נתמכים ב־Grow">
+            <div class="clearing-payment-methods" aria-label="אמצעי תשלום נתמכים">
               <span class="pay-logo"><img src="/assets/pay-visa.svg" alt="Visa" loading="lazy" onerror="this.parentElement.textContent='Visa'" /></span><span class="pay-logo"><img src="/assets/pay-mastercard.svg" alt="Mastercard" loading="lazy" onerror="this.parentElement.textContent='Mastercard'" /></span><span class="pay-logo"><img src="/assets/pay-americanexpress.svg" alt="American Express" loading="lazy" onerror="this.parentElement.textContent='American Express'" /></span><span class="pay-logo"><img src="/assets/pay-bit.png" alt="bit" loading="lazy" onerror="this.parentElement.textContent='bit'" /></span><span class="pay-logo"><img src="/assets/pay-paybox.png" alt="PayBox" loading="lazy" onerror="this.parentElement.textContent='PayBox'" /></span><span class="pay-logo"><img src="/assets/pay-googlepay.svg" alt="Google Pay" loading="lazy" onerror="this.parentElement.textContent='Google Pay'" /></span><span>העברה בנקאית</span>
             </div>
-            <div class="grow-clearing-note">התרומה משולמת ישירות לעמותה בחלון מאובטח של Grow, והקבלה נשלחת אוטומטית לתורם.</div>
+            <div class="clearing-note">התרומה משולמת ישירות לעמותה בחלון תשלום מאובטח, והקבלה נשלחת אוטומטית לתורם.</div>
             ${trustDetails ? `<div class="donor-trust-details">${trustDetails}</div>` : ""}
           </div>
           <div class="project-trust-list">
